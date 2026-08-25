@@ -305,6 +305,12 @@ Neither checkpoint can speculate: both declare `mtp_num_hidden_layers: 1` and sh
 `mtp.*` weights**. Ornith's MLX build is also **text-only** — the upstream model is a VLM,
 but the conversion carries no `visual.*` weights.
 
+**Ornith took over as the M2 Pro's omlx default on 2026-08-25** on the strength of the
+decode number above; Qwen3.6-nvfp4 stays on disk and still wins prefill, so pick it
+explicitly for long-prompt work. Serving details, including the `:fast` profile and the
+accuracy it costs, are in
+[serving.md](./serving.md#defaults-pinning-and-fallback-are-three-different-flags).
+
 ### vllm-mlx 0.3.0 (alternative engine)
 
 | Machine      | Best quant        | tok/s (512)     | tok/s (1024 warm) | Notes |

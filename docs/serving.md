@@ -36,6 +36,19 @@ On these machines omlx runs as a Homebrew LaunchAgent whose `ProgramArguments`
 are just `omlx serve` with **no flags**, so every effective setting — host, port,
 model dir, memory guard, cache, sampling — comes from `~/.omlx/settings.json`.
 
+**But per-model config is not in that file.** `~/.omlx/` holds three, all read
+at startup only — every edit needs `make omlx-restart`:
+
+| File | Holds |
+|------|-------|
+| `settings.json` | server-wide: host/port, `model_dirs`, memory guard, cache, sampling, `model_fallback`, `hide_helper_models` |
+| `model_settings.json` | **per-model**: `is_default`, `is_pinned`, `ttl_seconds`, `turboquant_kv_*`, `reasoning_parser`, per-model sampling |
+| `model_profiles.json` | **named profiles** exposed as `{model}:{api_name}` |
+
+⚠️ **A per-model key missing from `settings.json` is not evidence it is unset.**
+That mistake put a wrong "the TTLs are not in force" note in
+[models.md](./models.md) from 2026-08-22 to 2026-08-25.
+
 `make/omlx.mk`'s `OMLX_EXTRA_ARGS` documents the intended configuration but only
 applies to the nohup source-install fallback (`OMLX_FORCE_NOHUP=1`). **To change
 live behaviour: edit `~/.omlx/settings.json`, then `make omlx-restart`.**
@@ -120,6 +133,17 @@ selectable like any other model. Measured on the M2 Pro, same prompt
 Same answer, 12× faster. The profile reuses the base model's loaded engine — a
 cold 19 GB load would take 15–20 s, so 0.41 s confirms no reload.
 
+**Ornith 1.5 has the same profile** (added 2026-08-25, when it became the
+default). Functional check, not a benchmark — same prompt, warm engine:
+59 output tokens / 1.22 s on the base ID, **3 tokens / 0.37 s on `:fast`**, with
+`model_load_duration: null` confirming the profile did not reload the engine.
+
+⚠️ **`:fast` trades correctness for latency, and it is not subtle.** On a
+multi-step trick question ("17 sheep, all but 9 die, then he buys twice as many
+as remain") the base ID reasons and answers 27; `:fast` emits a single token and
+answers 9. Point latency-sensitive callers at `:fast` for classification,
+extraction and formatting — **not** as a general chat entry point.
+
 **Which fields cost a reload.** `omlx/model_profiles.py` splits settings in two:
 
 - `UNIVERSAL_PROFILE_FIELDS` (19) — applied as a request-time overlay, **no
@@ -133,6 +157,36 @@ cold 19 GB load would take 15–20 s, so 0.41 s confirms no reload.
   `vlm_mtp_*`, `dflash_*`, `specprefill_*`, `index_cache_freq`.
 
 So thinking toggles are free to switch; TurboQuant KV and MTP are not.
+
+### Defaults, pinning and fallback are three different flags
+
+Verified on M2 Pro / omlx 0.6.3rc2, 2026-08-25, when Ornith 1.5 was made the
+default. They sound interchangeable and are not:
+
+| Flag | Where | What it actually does |
+|------|-------|-----------------------|
+| `is_default` | `model_settings.json`, per model | Only one model may hold it (omlx clears the others on write). Declares the default — logged as `Default model: …` at startup. **Does not preload.** |
+| `is_pinned` | `model_settings.json`, per model | `preload_pinned_models()` at startup, and `# Never evict if True` in `engine_pool.py`. This is the one that means *resident*. |
+| `model_fallback` | `settings.json`, server-wide | Whether an unknown model name falls back to the default instead of 404ing. |
+
+**`is_default` alone has almost no effect path.** `model` is a required field on
+`/v1/chat/completions` (omitting it is a 422, not a fallback), so with
+`model_fallback: false` the default is only ever a log line. Turn the fallback on
+and it starts serving unknown names.
+
+⚠️ **A fallback response echoes back the name you asked for, not the model that
+served it.** Measured: `{"model": "does-not-exist"}` → HTTP 200, `{"model":
+"does-not-exist"}` in the response, while only the server log says
+`falling back to default model 'ornith-…'`. Nothing in the response body
+distinguishes a fallback from a real hit, so **set `model_fallback: false`
+before any benchmark run** (hard rule 9 in [AGENTS.md](../AGENTS.md)) —
+otherwise a typo'd model name silently produces numbers for a different model.
+
+**Do not pin the 19 GB chat model on a 32 GB box.** Pinned + Gemma 4 is
+18.4 + 15 = 33.4 GB against a 30 GB ceiling, and since pinned entries are never
+evicted the VLM request fails instead of swapping. Left unpinned, the M2 Pro's
+default costs ~11 s to page back in after something displaces it — the right
+trade here.
 
 ### Enabling MTP speculative decoding
 

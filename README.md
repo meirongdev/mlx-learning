@@ -49,6 +49,12 @@ per-machine by `scripts/detect_machine.sh`:
 | M2 Pro MBP  | 200 GB/s   | `mlx-community/Qwen3.6-35B-A3B-nvfp4` | NVFP4 (MoE, 35B total / 3B active) |
 | M5 MBP      | 153.6 GB/s | `mlx-community/gemma-4-26B-A4B-it-qat-nvfp4` | QAT NVFP4 (VLM) |
 
+That is the **Makefile's** `MODEL_REPO`, which `make bench` and
+`make model-download` act on. The **omlx server's** default is a separate setting
+(`is_default`), and on the M2 Pro the two differ: omlx has served
+`ornith-ai/Ornith-1.5-35B-A3B-MLX-4bit` since 2026-08-25 —
+[docs/serving.md](./docs/serving.md#defaults-pinning-and-fallback-are-three-different-flags).
+
 Decode is memory-bandwidth-bound, so the **older M2 Pro is faster** for plain
 decode. Identify the host before running anything heavy — `make model-download`,
 `make omlx-start`, `make bench` and `scripts/bootstrap.sh` all print this header
@@ -127,9 +133,10 @@ Options: `--omlx-url`, `--prompt`, `--max-tokens`, `--warmup/--no-warmup`,
 `--unload/--no-unload`, `--verbose`. Use `--no-unload` against vllm-mlx, which
 has no per-model unload endpoint.
 
-Current headline: **59.11 tok/s** warm @ 512 tokens for Qwen3.6-35B-A3B-nvfp4 on
-the M2 Pro under omlx 0.6.3rc2. Two findings worth knowing before optimizing
-anything:
+Current headline: **63.33 tok/s** warm @ 512 tokens for Ornith-1.5-35B-A3B-4bit
+on the M2 Pro under omlx 0.6.3rc2 — the fastest decode measured here, +7.7% over
+Qwen3.6-35B-A3B-nvfp4's **59.11 tok/s**, though its prefill is 3.4% slower. Two
+findings worth knowing before optimizing anything:
 
 - **Quantization choice is machine-dependent.** On M2 Pro every 4-bit format
   ties (bandwidth-bound). On M5, NVFP4 wins by 1.25–1.53× thanks to its FP4 GPU

@@ -29,10 +29,10 @@ still claimed M2 Pro had in fact been deleted.
 
 | Model dir                                           | Quantization | Size   | Context | On disk | Notes |
 |-----------------------------------------------------|--------------|--------|---------|---------|-------|
-| `mlx-community__Qwen3.6-35B-A3B-nvfp4`              | NVFP4        | ~19 GB | 256k    | M2 Pro  | **M2 Pro's main model. 59.11 tok/s warm @ 512 on omlx 0.6.3rc2** (2026-08-21; 58.04 on 0.5.7, 57.9 on 0.5.4rc1 — flat across both upgrades, but 45.36 on 0.4.x, so the 0.4.x → 0.5.4rc1 jump alone gave +27%). Fastest on M5 too (39.74 @ 512); removed from M5 2026-06-28 |
+| `mlx-community__Qwen3.6-35B-A3B-nvfp4`              | NVFP4        | ~19 GB | 256k    | M2 Pro  | **M2 Pro's fastest-prefill chat model; was the default until 2026-08-25.** **59.11 tok/s warm @ 512 on omlx 0.6.3rc2** (2026-08-21; 58.04 on 0.5.7, 57.9 on 0.5.4rc1 — flat across both upgrades, but 45.36 on 0.4.x, so the 0.4.x → 0.5.4rc1 jump alone gave +27%). Fastest on M5 too (39.74 @ 512); removed from M5 2026-06-28 |
 | `mlx-community__Qwen3.6-35B-A3B-4bit-DWQ`           | DWQ-4bit     | ~19 GB | 256k    | —       | M2 Pro: 45.36 tok/s; on M5: 31.33 tok/s (slower than NVFP4). Removed from M5 2026-06-28; **no longer on M2 Pro either (verified 2026-08-22)** |
 | `mlx-community__Qwen3.6-35B-A3B-4bit`               | std 4bit     | ~19 GB | 256k    | —       | M2 Pro: **45.89 tok/s** (marginally fastest on M2 Pro). Removed from M5 2026-06-28; **no longer on M2 Pro either (verified 2026-08-22)** |
-| `ornith-ai__Ornith-1.5-35B-A3B-MLX-4bit`            | affine 4bit, gs 64 | ~18.5 GB | 262k | M2 Pro | `qwen3_5_moe`, 256 experts / 8 active. **Fastest decode measured on M2 Pro: 63.33 tok/s @ 512 on omlx 0.6.3rc2 (+7.7% vs the NVFP4 main model), but prefill −3.4%.** Added 2026-08-21. **Text-only** — upstream is a VLM, conversion ships no `visual.*` weights. Declares `mtp_num_hidden_layers: 1` but ships **no `mtp.*` weights**, so it cannot speculate. No `reasoning_parser` configured — it is a thinking model, so `<think>` text lands in `content`. **`enable_thinking: false` does not stop it reasoning** — the template drops the `<think>` block and it reasons in plain prose instead, so budget generously or force the output format in a system prompt |
+| `ornith-ai__Ornith-1.5-35B-A3B-MLX-4bit`            | affine 4bit, gs 64 | ~18.5 GB | 262k | M2 Pro | `qwen3_5_moe`, 256 experts / 8 active. **Fastest decode measured on M2 Pro: 63.33 tok/s @ 512 on omlx 0.6.3rc2 (+7.7% vs the NVFP4 main model), but prefill −3.4%.** Added 2026-08-21. **Text-only** — upstream is a VLM, conversion ships no `visual.*` weights. Declares `mtp_num_hidden_layers: 1` but ships **no `mtp.*` weights**, so it cannot speculate. **The M2 Pro's default since 2026-08-25** (unpinned), with a `:fast` profile — [serving.md](./serving.md#defaults-pinning-and-fallback-are-three-different-flags). Thinking needs no config: `reasoning_content` is split out of `content`, and `enable_thinking: false` really does stop it (59 → 3 output tokens on `17*23`) — but the no-thinking path gets multi-step questions wrong. ⚠️ **Both claims this row carried before 2026-08-25 — `<think>` landing in `content`, prose reasoning surviving `enable_thinking: false` — were retested on 0.6.3rc2 and are false.** `/v1/completions` works (streaming, `stop`, prompt arrays), but **`echo` and `logprobs` are silently ignored** and it has no `reasoning_content` channel, so `<think>` lands inline in `text` |
 | `mlx-community__gemma-4-26b-a4b-it-nvfp4`           | NVFP4        | ~15 GB | 256k    | —       | Non-QAT Gemma 4; removed from M5 2026-06-28 |
 | `mlx-community__gemma-4-26B-A4B-it-qat-nvfp4`       | QAT NVFP4    | ~15 GB | 256k    | **M5**, M2 Pro | **M5's main (chat/VLM) model**, and **also resident on the M2 Pro** (verified against `models/` 2026-08-22 — 15 GB, not previously recorded here; it is the M2 Pro's only VLM, since the deployed Qwen3.6 build and Ornith are both text-only). Gemma 4 VLM; runs on omlx (M5 default) and vllm-mlx 0.3.0+ (~30 tok/s @ 512/1024); QAT = better quality at 4-bit. Crashed on vllm-mlx 0.2.9 |
 | `mlx-community__Qwen3-Embedding-0.6B-4bit-DWQ`      | DWQ-4bit     | ~0.34 GB | —     | **M5**  | **Embedding** (1024-dim, multilingual). Added 2026-06-28 for testing `/v1/embeddings`. Cross-lingual sanity check passed (en↔zh cosine ~0.72) |
@@ -112,12 +112,11 @@ Scores are the vendors' own unless marked *measured here*.
 
 **The constraint that applies to all of them:** the main model is ~19 GB and the
 process ceiling is 30 GB (hard threshold 28.5 GB). Two or three small models
-resident alongside it is enough to trigger eviction. ⚠️ **The `ttl_seconds: 900`
-this section used to claim for every small model is not in force** — verified
-2026-08-22, `~/.omlx/settings.json`'s `model` block holds only `model_dirs`,
-`model_dir`, `model_fallback` and `hide_helper_models`, with no per-model entries
-anywhere. Treat "which model" as also meaning "how often will it be paged back
-in", and note that nothing currently bounds that.
+resident alongside it is enough to trigger eviction. **Every small model here
+carries `ttl_seconds: 900`** — in `~/.omlx/model_settings.json`, **not** in
+`settings.json`. ⚠️ The note that stood here from 2026-08-22 claiming those TTLs
+were "not in force" checked the wrong file; corrected 2026-08-25. Treat "which
+model" as also meaning "how often will it be paged back in".
 
 ### Embedding — `/v1/embeddings`
 
