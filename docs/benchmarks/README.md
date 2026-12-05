@@ -45,3 +45,5 @@ Then: write the conclusion up as a dated `.md` here, fold the headline number in
 | [`m5-gemma4-mtp-20260817.md`](./m5-gemma4-mtp-20260817.md) | M5 | 2026-08-17 | Gemma 4 MoE + Google's own MTP assistant, general vs code |
 | [`m2pro-mtplx-qwen36-35b-20260821.md`](./m2pro-mtplx-qwen36-35b-20260821.md) | M2 Pro | 2026-08-21 | MTPLX 2.9.0 native MTP heads vs omlx 0.6.3rc2 |
 | [`m2pro-ornith-1.5-35b-a3b-4bit-20260821.md`](./m2pro-ornith-1.5-35b-a3b-4bit-20260821.md) | M2 Pro | 2026-08-21 | Ornith-1.5 (affine 4-bit) vs the deployed NVFP4 Qwen3.6, decode and prefill |
+| [`m5-inkling2-mini-20261130.md`](./m5-inkling2-mini-20261130.md) | M5 | 2026-11-30 | Inkling 2 Mini (oQ4e-mtp, looped MoE + DSpark drafter) vs Gemma 4: decode speed, time to a finished answer, and a coding + vision quality eval at three reasoning efforts |
+| [`m5-qwen4-35b-a3b-20261205.md`](./m5-qwen4-35b-a3b-20261205.md) | M5 | 2026-12-05 | Qwen4-35B-A3B 4-bit with SSD n-gram offload (omlx 0.8.5): which build fits 32 GB, decode vs Gemma 4 and Inkling 2 Mini, smoke tests; `oQ4e-mtp` with MTP on vs off (build since deleted) |
