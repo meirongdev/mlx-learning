@@ -21,36 +21,22 @@ prompt prefill (compute-bound) and on anything touching its neural accelerators.
 
 ### Why A3B MoE instead of a dense 27B
 
-Only the *active* weight footprint per token matters. Measured on M2 Pro:
-
-| Model                      | Active weights read/token | tok/s    |
-|----------------------------|---------------------------|---------:|
-| Qwen3.6-27B-4bit (dense)   | ~15 GB                    | **10.6** |
-| Qwen3.6-35B-A3B-4bit (MoE) | ~1.5–2 GB                 | **45.8** |
-
-A larger MoE is both stronger and ~4.3× faster than a dense model half its size,
-because MoE collapses per-token memory traffic. Anything under ~16 GB of *active*
-weights is the ceiling for this class of machine.
-
-⚠️ **That 10.6 is not comparable to today's checkpoint.** It predates the 2026
-Qwen3.6 hybrid-attention VLM build and almost certainly measured a
-standard-attention 27B. Re-measured on **M5, omlx 0.4.4, 2026-06-30** against
-`mlx-community/Qwen3.6-27B-4bit` as it ships now (dense, 64 layers, 3:1
-Gated-DeltaNet/SSM linear-attention to full attention):
+Only the *active* weight footprint per token matters. Measured on **M5, omlx 0.4.4,
+2026-06-30** against `mlx-community/Qwen3.6-27B-4bit` as it ships (dense, 64 layers,
+3:1 Gated-DeltaNet/SSM linear-attention to full attention):
 
 | Model on M5                      | Active/token | tok/s (512) | Bandwidth ceiling | % of ceiling |
 |----------------------------------|-------------:|------------:|------------------:|-------------:|
 | Qwen3.6-27B-4bit (dense, hybrid) | ~13.5 GB     | **~4.4**    | ~11.4 tok/s       | ~39%         |
 | Qwen3.6-35B-A3B-nvfp4 (MoE)      | ~1.5 GB      | ~40–49      | —                 | —            |
 
-So the dense 27B is ~10× slower than the MoE *on the same machine*, and it is not
+The dense 27B is ~10× slower than the MoE *on the same machine*, and it is not
 swap-bound — 0.31 GB of page-ins across a full 121 s decode, so the 15 GB model
 stays resident under the 26 GB wired limit. It reaches only ~39% of its bandwidth
 ceiling because the linear-attention layers hit an unoptimized sequential MLX
 path, on top of the dense footprint. The M2 Pro has not been re-measured on this
-exact checkpoint, so the cross-machine gap for it is unknown. The model was
-deleted from M5 after the run. Report:
-`benchmarks/m5-qwen3.6-27b-dense-4bit-20260630.md`.
+checkpoint. Anything under ~16 GB of *active* weights is the ceiling for this class
+of machine. Report: [`m5-qwen3.6-27b-dense-4bit-20260630.md`](./benchmarks/m5-qwen3.6-27b-dense-4bit-20260630.md).
 
 ## Quantization is machine-dependent
 
@@ -73,18 +59,11 @@ NVFP4 (~49 tok/s) beat the historical M2 Pro 4-bit ceiling (45.8) despite ~25%
 less bandwidth. Likely cause: M5's GPU neural accelerators (Oct 2025) and/or
 omlx-specific FP4 kernels.
 
-> **Superseded early reading of the same batch.** It was first summarized as a
-> *length* effect — std 4bit overtaking NVFP4 at 1024 tokens (45.89 vs 41.05), NVFP4
-> "degrading −19.6% from 512 → 1024". Those cells were cold/warm-mixed and do not line
-> up with the table above; the cold/warm split is the axis that reproduced. Treat
-> length-dependence on M5 as unmeasured rather than observed.
-
 **On the M2 Pro all three formats tie** (omlx 0.4.x: std 4bit 45.89, DWQ 45.36,
 NVFP4 45.36 — within 1%). Expected: no native FP4 hardware, and all formats read
 the same ~19 GB, so the 200 GB/s bus is the ceiling regardless of format.
 
-So: **M5 → NVFP4. M2 Pro → any of the three.** (M5 no longer keeps a Qwen as of
-2026-06-28; if you reintroduce one, prefer `mlx-community/Qwen3.6-35B-A3B-nvfp4`.)
+So: **M5 → NVFP4. M2 Pro → any of the three.**
 
 ## Speculative decoding: the break-even table
 
@@ -101,6 +80,7 @@ prints it from `mtplx tune`.
 | M5 | gemma-4-26B-A4B (MoE) | omlx `vlm_mtp`, external | **~2.70** | −0.6% general, **+21.5% code** (2026-08-17) |
 | M2 Pro | gemma-4-26B-A4B (MoE) | omlx `vlm_mtp`, external | — | −12%, different harness (2026-08-01) |
 | M2 Pro | Qwen3.6-35B-A3B (MoE) | MTPLX, model's own MTP heads | **~1.66** | +12.9% vs its own AR, +5.2% vs omlx (2026-08-21) |
+| M5 | Qwen4-35B-A3B oQ4e (MoE) | omlx Lightning MTP, model's own head | **~1.57** | **+27% general, +37% code** (2026-12-05, omlx 0.8.5; 2.0–2.15 tokens/cycle, 67–78% accepted) |
 
 Two effects, don't conflate them: **M5's verify hardware is cheap** (neural
 accelerators — `c` 1.26 vs M2 Pro's 2.04 on the same dense model), and **MoE
@@ -144,12 +124,10 @@ models fast on a bandwidth-bound Mac is exactly what makes parallel decoding
 expensive. "Speculation beats the bandwidth limit" is a **dense-model** rule and
 inverts here.
 
-The Gemma row is the strongest evidence for that reading — it used Google's own
-purpose-built drafter (`google/gemma-4-26B-A4B-it-assistant`, 246k downloads,
-`model_type: gemma4_assistant`, 0.27 GB, first-class omlx support), so "the
-drafter wasn't matched to the model" is not an available explanation for the
-M2 Pro loss. What the M5 round later showed is that the penalty, while real, is
-not by itself disqualifying — see below.
+The Gemma row used Google's own purpose-built drafter (`gemma4_assistant`, 0.27 GB,
+first-class omlx support), so a mismatched drafter is not the explanation for the M2 Pro
+loss. The M5 round later showed the penalty, while real, is not by itself disqualifying
+— see below.
 
 ### …but on dense models it only half-holds
 
@@ -253,18 +231,6 @@ speculation.**
 
 Full data: [`benchmarks/m5-gemma4-mtp-20260817.md`](./benchmarks/m5-gemma4-mtp-20260817.md).
 
-> **Benchmarking trap this round exposed.** The first bare Gemma pass, run right
-> after a model swap, read **25–30% low** and would have shown MTP at "+24–70%,
-> every cell" — dramatic and entirely false. `mtpbench.py`'s one-generation warm-up
-> is insufficient after a swap. Discard a full pass before timing, and reject any
-> bare baseline whose cells disagree by more than a few percent: bare decode on
-> these machines is flat.
-
-All reverted. Implementation notes if ever revisited: the DFlash engine bypasses
-the Scheduler and does not apply TurboQuant KV
-(`grep -c turboquant .../omlx/engine/dflash.py` → 0); `vlm_mtp_enabled`
-hard-conflicts with TurboQuant KV plus penalties/thinking-budget/guided-grammar.
-
 ## Reference numbers
 
 Qwen3.6-35B-A3B, warmup + 512-token generation.
@@ -277,7 +243,51 @@ Qwen3.6-35B-A3B, warmup + 512-token generation.
 | M5 32 GB     | 153.6 GB/s  | NVFP4 | **39.74 cold / 49.14 warm** | omlx 0.4.x, not re-measured on 0.5.x. DWQ: 31.33 cold / 32.11 warm |
 
 Gemma 4 (`gemma-4-26B-A4B-it-qat-nvfp4`): **44.3 tok/s warm** on M2 Pro /
-omlx 0.5.4rc1; ~30 tok/s on M5 under 0.4.x.
+omlx 0.5.4rc1; **41.79 general / 51.14 code tok/s on M5 / omlx 0.8.4**
+(AC power, Low Power Mode off, assistant drafter on, 2026-11-30).
+
+#### Inkling 2 Mini on M5: ⅓ slower decode, but the best answer quality *at low reasoning effort*
+
+Measured 2026-11-30 on M5 / omlx 0.8.4, AC power, Low Power Mode off —
+[`m5-inkling2-mini-20261130.md`](./benchmarks/m5-inkling2-mini-20261130.md).
+`mlx-community/Inkling-2-Mini-oQ4e-mtp`: looped MoE VLM, 26.4B total / 3.4B active (5.4B effective), 16.85 GB
+with its bundled drafter. Decode, 512 tokens, median of 3:
+
+| Model | General | Code | Resident |
+|---|---:|---:|---:|
+| Gemma 4 26B-A4B QAT + assistant | **41.79** | **51.14** | 14.8–15.5 GB |
+| Inkling 2 Mini oQ4e-mtp (drafter on) | 26.93 (−36%) | 34.36 (−33%) | 16.8 GB (admission 17.16) |
+
+Speed is not the story — it is a **thinking model**. At default effort ~96% of its tokens are reasoning (a 200-word
+intro: 87 s vs Gemma's 6 s), and under a 12k budget 5 of 12 coding answers were cut off with *zero* answer text. With
+`reasoning_effort: low` it was the strongest arm on a coding + vision eval (6 coding tasks with hidden tests, 5 vision
+tasks, 2 samples each): code **10/12** fully correct vs Gemma **6/12**, vision **10/10** vs **6/10**, at ~5× the time
+per coding answer. `reasoning_effort: off` did **not** reliably stop it thinking. Small sample, author-written
+spec-heavy tasks, no bare-drafter baseline, and the load can be refused (HTTP 507) when other apps hold RAM — read the
+report's caveats before acting on this.
+
+#### Qwen4-35B-A3B on M5: fastest decode measured here, but only the plain 4bit fits
+
+Measured 2026-12-05 on M5 / omlx 0.8.5, AC power, Low Power Mode off —
+[`m5-qwen4-35b-a3b-20261205.md`](./benchmarks/m5-qwen4-35b-a3b-20261205.md). The model stores 56.8 B parameters, 20.5 B
+of them an n-gram embedding table, so **no build fits 32 GB whole** and every build needs `qwen4_ple_ssd_offload`.
+Decode, 512 tokens, median of 3, same harness and server for all three:
+
+| Model | General | Code | Resident |
+|---|---:|---:|---:|
+| Qwen4-35B-A3B 4bit (SSD n-gram, no drafter) | **50.75** | **50.75** | 19.7 GB (admission 20.18–20.38) |
+| Qwen4-35B-A3B oQ4e-mtp, MTP **on** | 45.33 (−11%) | 46.68 (−8%) | 21.2 GB (admission 21.92) |
+| Qwen4-35B-A3B oQ4e-mtp, MTP **off** | 35.62 (−30%) | 34.19 (−33%) | 20.8 GB |
+| Gemma 4 26B-A4B QAT, **bare** (drafter deleted 2026-12-04) | 40.68 (−20%) | 40.60 (−20%) | 14.9 GB |
+| Inkling 2 Mini oQ4e-mtp (drafter on) | 26.87 (−47%) | 34.21 (−33%) | 16.8 GB |
+
+The catch is memory, not speed: the plain 4bit was refused with HTTP 507 until OrbStack, Chrome, VS Code, Discord and
+Obsidian were quit (ceiling 14.85 → 20.67 GB), and it still runs at the edge (`Prefill above max_bytes` warnings from
+2048 prompt tokens up). `oQ4e-mtp` (deleted) needed a tokenizer workaround and 23 load retries. Its **MTP works**
+(+27% general, +37% code, effective c ≈ 1.57) but does not make up the quantization's
+cost: the plain 4bit stays faster and 1.5–2 GB smaller. Smoke tests only (text, image, a
+4.9k-token retrieval) — no quality eval, and no time-to-answer figure for a model that
+defaults to `reasoning_effort: high`.
 
 #### Ornith 1.5 beats the deployed Qwen3.6 on decode, M2 Pro
 
@@ -316,6 +326,10 @@ but the conversion carries no `visual.*` weights.
 ~59 tok/s on M2 Pro) — vllm-mlx lacks optimized kernels for DWQ's per-group
 dequant scheme. Under omlx all three formats are equal on M2 Pro.
 
+vllm-mlx led omlx 0.4.x on the M2 Pro, but omlx 0.5.4rc1 decodes at 57.9 tok/s against
+vllm-mlx's 58.83 — parity, so there is no throughput reason to switch. Keep omlx. The M5
+vllm-mlx rows have not been re-measured on 0.5.x.
+
 ### MTPLX 2.9.0 (native MTP, alternative engine)
 
 Measured on M2 Pro 2026-08-21 —
@@ -344,11 +358,6 @@ predicted signature of the affine-gated fast verify kernel finally arming; see
 why it never armed under omlx. Code workloads — the ones that inverted the sign on both
 prior MTP investigations — are **untested**.
 
-> ⚠️ **The "vllm-mlx is ~28% faster" conclusion is superseded on the M2 Pro.**
-> Those runs were against omlx **0.4.x**. omlx 0.5.4rc1 decodes at 57.9 tok/s,
-> i.e. parity with vllm-mlx's 58.83 — there is no longer a throughput reason to
-> switch. Keep omlx. The M5 rows have not been re-measured on 0.5.x.
-
 ## Measuring
 
 ```bash
@@ -366,8 +375,10 @@ fixed-length generation against `/v1/chat/completions` → unloads (`--no-unload
 keeps it resident), so memory doesn't bleed between runs. Notes on comparability:
 
 - **Warm up properly.** After a model swap the first full pass can read 25–30%
-  low, which fabricates spectacular fake speedups. Discard it, or keep the model
-  resident with `--no-unload` and take a later run.
+  low, which fabricates spectacular fake speedups (a bare Gemma pass once read
+  25–30% low and showed MTP at "+24–70%, every cell"). Discard it, or keep the model
+  resident with `--no-unload` and take a later run — and reject any bare baseline
+  whose cells disagree by more than a few percent: bare decode here is flat.
 
 - **Prefill is included.** Wall-clock from request → response, so the published
   number includes prompt processing. With the default ~30-token prompt and 512+

@@ -14,8 +14,6 @@ omlx and vllm-mlx both bind `:8000` — stop one before starting the other.
 
 ## omlx
 
-Both machines switched to omlx as their serving stack on 2026-06-28.
-
 Endpoints on `:8000`: `/v1/chat/completions`, `/v1/completions`, `/v1/models`,
 `/v1/embeddings`, `/v1/rerank`, `/v1/responses`, `/v1/audio/{speech,transcriptions,voices}`,
 `/v1/messages`, `/v1/mcp/*`, plus an `/admin` UI.
@@ -58,9 +56,7 @@ now-missing path — KeepAlive doesn't notice. Symptom: endpoints whose
 dependencies only exist in the *new* build start returning 500, and tracebacks
 print file paths for a version that is no longer on disk, **with no source lines**.
 
-This bit us on 2026-08-01: a 26-day-old 0.4.4 process was serving while 0.5.4rc1
-sat installed and unused, breaking `/v1/embeddings` and both `/v1/audio/*`
-endpoints. Always `make omlx-restart` after upgrading, then confirm freshness:
+Always `make omlx-restart` after upgrading, then confirm freshness:
 
 ```bash
 ps -axo pid,etime,comm | grep omlx-server        # etime must be small
@@ -149,9 +145,9 @@ in the Makefile does nothing.
 {
   "version": 1,
   "models": {
-    "mlx-community__gemma-4-26B-A4B-it-qat-nvfp4": {
+    "<model-slug>": {
       "vlm_mtp_enabled": true,
-      "vlm_mtp_draft_model": "mlx-community__gemma-4-26B-A4B-it-qat-assistant-nvfp4"
+      "vlm_mtp_draft_model": "<drafter-slug>"
     }
   }
 }
@@ -237,7 +233,7 @@ structured-output-plus-reasoning case.
   to the kernel value and logs `Metal cap (…) is below the oMLX static ceiling (…)`.
   Effective ceiling = `min(omlx ceiling, iogpu cap) − hot_cache_max_size`.
   (The M5 box is currently set to 26000.)
-- **omlx flags** (`make/omlx.mk`, `OMLX_EXTRA_ARGS`):
+- **omlx flags** (`make/omlx.mk`, `OMLX_EXTRA_ARGS` — nohup fallback only; the LaunchAgent ignores them, see above):
   - `--memory-guard aggressive` — use most of memory for throughput, with a guard
     reserve. omlx 0.4.x **removed `--max-process-memory`**; use
     `--memory-guard {safe,balanced,aggressive}` or `--memory-guard-gb N` for a
@@ -271,14 +267,6 @@ Flag mapping from omlx:
 
 `make vllm-bench` passes `--no-unload` because vllm-mlx has no per-model unload
 endpoint.
-
-**Gemma 4 26B (`Gemma4ForConditionalGeneration`) crashed on vllm-mlx 0.2.9** —
-`mlx_vlm` thread/stream bug: `RuntimeError: There is no Stream(gpu, 0) in current
-thread`, in both `--mllm` and auto-detected modes, with streaming silently
-returning empty completions. **Fixed in 0.3.0**; re-tested 2026-06-07 on M5, both
-streaming and non-streaming generate correctly (~30 tok/s @ 512). A non-fatal
-`Failed to build TextModel from vlm: float division by zero` warning at load
-falls back to the full VLM path and does not block generation.
 
 ## stable-diffusion.cpp
 
@@ -315,8 +303,8 @@ files: `vllm-server.*`, `sd-server.*`, `mlx-server.*`. All are gitignored.
 
 ## Metrics (Prometheus)
 
-omlx 0.6.3rc2 has **no `/metrics` endpoint** and bundles no `prometheus_client`
-or OpenTelemetry — `/metrics`, `/v1/metrics`, `/api/metrics`, `/stats` and
+omlx has **no `/metrics` endpoint** (re-checked on 0.8.5, 2026-12-05) and, as of 0.6.3rc2,
+bundled no `prometheus_client` or OpenTelemetry — `/metrics`, `/v1/metrics`, `/api/metrics`, `/stats` and
 `/v1/stats` all 404. Its counters live in two places instead:
 
 | Source | Auth | Cadence | Has |
@@ -396,7 +384,7 @@ and any shorter window mostly reads zero.
   currently invisible from every source, this collector included.
 
 Series count grows with the model catalog — `stats.json` keeps every model ever
-served (27 today) and they are never evicted, so retired models keep reporting
+served and they are never evicted, so retired models keep reporting
 flat counters forever.
 
 ## Pointing coding assistants at omlx
