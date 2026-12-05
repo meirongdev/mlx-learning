@@ -23,12 +23,12 @@ update the README in the same commit, or the two start contradicting each other.
 ## The machines
 
 Two 32 GB boxes with different memory subsystems. The Makefile picks
-`MODEL_REPO` per machine (M5 → Gemma 4, else → Qwen).
+`MODEL_REPO` per machine (M5 → Inkling 2 Mini, else → Qwen).
 
 | Machine        | Bandwidth  | Serves (via omlx) |
 | -------------- | ---------- | ----------------- |
 | M2 Pro MacBook | 200 GB/s   | `mlx-community/Qwen3.6-35B-A3B-nvfp4` (MoE, 3B active) |
-| M5 MacBook Pro | 153.6 GB/s | `mlx-community/gemma-4-26B-A4B-it-qat-nvfp4` (Gemma 4 VLM) |
+| M5 MacBook Pro | 153.6 GB/s | `mlx-community/Inkling-2-Mini-oQ4e-mtp` (Looped MoE VLM) |
 
 Decode is memory-bandwidth bound, so **the older M2 Pro is faster** for plain
 decode — a plain-decode statement only, since speculation inverts the ranking.

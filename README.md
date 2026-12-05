@@ -47,7 +47,7 @@ per-machine by `scripts/detect_machine.sh`:
 | Machine     | Bandwidth  | Default model | Quantization |
 |-------------|------------|--------------|--------------|
 | M2 Pro MBP  | 200 GB/s   | `mlx-community/Qwen3.6-35B-A3B-nvfp4` | NVFP4 (MoE, 35B total / 3B active) |
-| M5 MBP      | 153.6 GB/s | `mlx-community/gemma-4-26B-A4B-it-qat-nvfp4` | QAT NVFP4 (VLM) |
+| M5 MBP      | 153.6 GB/s | `mlx-community/Inkling-2-Mini-oQ4e-mtp` | oQ4e + DSpark MTP (Looped MoE VLM, 26.4B / 3.4B active) |
 
 Decode is memory-bandwidth-bound, so the **older M2 Pro is faster** for plain
 decode. Identify the host before running anything heavy — `make model-download`,

@@ -21,7 +21,7 @@ MACHINE_CHIP_SHORT="$(
     | sed -n "s/^MACHINE_CHIP_SHORT='\(.*\)'/\1/p"
 )"
 if [ "$MACHINE_CHIP_SHORT" = "M5" ]; then
-  DEFAULT_REPO="mlx-community/gemma-4-26B-A4B-it-qat-nvfp4"
+  DEFAULT_REPO="mlx-community/Inkling-2-Mini-oQ4e-mtp"
 else
   DEFAULT_REPO="mlx-community/Qwen3.6-35B-A3B-nvfp4"
 fi

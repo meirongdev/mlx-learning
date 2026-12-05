@@ -18,7 +18,7 @@ HF_HUB_CACHE ?= $(HOME)/.cache/huggingface/hub
 # chip detection fails. See scripts/detect_machine.sh.
 MACHINE_CHIP_SHORT ?= $(shell bash scripts/detect_machine.sh --quiet 2>/dev/null | sed -n "s/^MACHINE_CHIP_SHORT='\(.*\)'/\1/p")
 ifeq ($(MACHINE_CHIP_SHORT),M5)
-MODEL_REPO ?= mlx-community/gemma-4-26B-A4B-it-qat-nvfp4
+MODEL_REPO ?= mlx-community/Inkling-2-Mini-oQ4e-mtp
 else
 MODEL_REPO ?= mlx-community/Qwen3.6-35B-A3B-nvfp4
 endif
