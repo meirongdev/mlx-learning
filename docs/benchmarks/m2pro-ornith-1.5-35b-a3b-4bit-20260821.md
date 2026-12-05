@@ -110,9 +110,15 @@ ships MTP weights, so there is no native verify path to arm. Testing it needs an
   `full_attention` with 2 KV heads × 256 head_dim, so the KV cache at ~530 tokens is
   ~10 MB against ~1.5 GB of active weights read per step — under 1% of traffic, and 8-bit
   KV halves only that slice. It would matter at long context, which was not tested.
-- **No reasoning parser configured for Ornith.** It is a thinking model whose template
+- ~~**No reasoning parser configured for Ornith.** It is a thinking model whose template
   opens `<think>`, and reasoning text lands in `content` (the baseline has
-  `reasoning_parser: "qwen"`). Irrelevant to tok/s; relevant if you deploy it.
+  `reasoning_parser: "qwen"`). Irrelevant to tok/s; relevant if you deploy it.~~
+  ⚠️ **Corrected 2026-08-25 — this caveat was wrong.** Retested on omlx 0.6.3rc2:
+  `reasoning_content` is split out of `content` with no per-model config, because
+  `<think>` stripping is done by `omlx/adapter/output_parser.py` per model family and
+  `reasoning_parser` is not the think-stripper. Left struck through rather than deleted
+  so the claim is not re-derived. See [models.md](../models.md) and
+  [serving.md](../serving.md).
 - **Two variables move together** — model family *and* quantization format. This is not an
   isolated affine-vs-NVFP4 measurement.
 - **Quality was not evaluated.** Throughput only. No eval, no code workload; code was the

@@ -23,11 +23,12 @@ update the README in the same commit, or the two start contradicting each other.
 ## The machines
 
 Two 32 GB boxes with different memory subsystems. The Makefile picks
-`MODEL_REPO` per machine (M5 → Inkling 2 Mini, else → Qwen).
+`MODEL_REPO` per machine (M5 → Inkling 2 Mini, else → Qwen) — **not the same thing as
+the model omlx serves by default**, and on the M2 Pro the two now differ.
 
 | Machine        | Bandwidth  | Serves (via omlx) |
 | -------------- | ---------- | ----------------- |
-| M2 Pro MacBook | 200 GB/s   | `mlx-community/Qwen3.6-35B-A3B-nvfp4` (MoE, 3B active) |
+| M2 Pro MacBook | 200 GB/s   | `ornith-ai/Ornith-1.5-35B-A3B-MLX-4bit` (MoE, text-only) since 2026-08-25 |
 | M5 MacBook Pro | 153.6 GB/s | `mlx-community/Inkling-2-Mini-oQ4e-mtp` (Looped MoE VLM) |
 
 Decode is memory-bandwidth bound, so **the older M2 Pro is faster** for plain
@@ -69,8 +70,14 @@ Four server stacks are wired up, and two of them want the same port:
    freshness check: [docs/serving.md](./docs/serving.md).
 6. **Never `pip install` to fix a failing omlx endpoint.** The deps ship inside
    the Homebrew build; a 500 means you're on a stale server, not a missing package.
-7. **The live omlx config is `~/.omlx/settings.json`**, not the Makefile flags.
-   Editing `OMLX_EXTRA_ARGS` changes nothing on these machines.
+7. **The live omlx config is `~/.omlx/`, not the Makefile flags.** Editing
+   `OMLX_EXTRA_ARGS` changes nothing on these machines. It is **three** files,
+   all read at startup only: `settings.json` (server-wide), `model_settings.json`
+   (per-model — `is_default`, `is_pinned`, `ttl_seconds`, engine flags) and
+   `model_profiles.json` (the `{model}:{api_name}` aliases). **A per-model key
+   missing from `settings.json` is not evidence that it is unset** — check
+   `model_settings.json` before concluding anything.
+   [docs/serving.md](./docs/serving.md)
 8. **Never flip `skip_api_key_verification: true` to reach the admin API.** It is
    the obvious-looking way to script `/admin/api/stats`, and it turns the entire
    admin panel — settings edits, cache clears — into an unauthenticated endpoint,
@@ -80,7 +87,9 @@ Four server stacks are wired up, and two of them want the same port:
    [docs/serving.md](./docs/serving.md#metrics-prometheus)
 9. **Quote benchmark numbers with their machine and server version.** Both move
    results more than quantization choice does (omlx 0.4.x → 0.5.4rc1 alone was
-   +27% on the M2 Pro).
+   +27% on the M2 Pro). **Set `model_fallback: false` before benchmarking** — it
+   is `true` since 2026-08-25, and a fallback response echoes back the model name
+   you *asked* for, so a typo'd ID yields real-looking numbers for another model.
 
 ## Conventions
 
