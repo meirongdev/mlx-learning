@@ -36,6 +36,9 @@ vllm-install: ## Check that vllm-mlx is on PATH
 
 vllm-start: ## Start vllm-mlx on VLLM_PORT (stop omlx first — same port)
 	@bash scripts/detect_machine.sh
+	@if [ -z "$(strip $(VLLM_MODEL_REPO))" ]; then \
+		echo "VLLM_MODEL_REPO is empty: no default chat model on this machine. Pass VLLM_MODEL_REPO=org/repo"; exit 1; \
+	fi
 	@if [ -f "$(VLLM_PID)" ] && kill -0 "$$(cat "$(VLLM_PID)")" 2>/dev/null; then \
 		echo "vllm-mlx already running with PID $$(cat "$(VLLM_PID)")"; exit 0; \
 	fi

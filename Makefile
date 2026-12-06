@@ -13,22 +13,30 @@ PYTHON       ?= .venv/bin/python
 HF_TOKEN     ?=
 HF_HUB_CACHE ?= $(HOME)/.cache/huggingface/hub
 
-# Per-machine default model: both M2 Pro and M5 run omlx, but serve different
-# models. Override with `MODEL_REPO=... make <target>`. Falls back to Qwen if
-# chip detection fails. See scripts/detect_machine.sh.
+# Per-machine default chat model. Only the M5 has one: the M2 Pro has been
+# generation-only since 2026-12-06 (image/audio/video + ASR/TTS/embeddings, no
+# chat LLM on disk). Any other result — the M2 Pro or a failed chip detection —
+# leaves MODEL_REPO empty, and the targets that need a model stop with an error
+# instead of silently downloading one. Override with `MODEL_REPO=... make <target>`.
+# See scripts/detect_machine.sh.
 MACHINE_CHIP_SHORT ?= $(shell bash scripts/detect_machine.sh --quiet 2>/dev/null | sed -n "s/^MACHINE_CHIP_SHORT='\(.*\)'/\1/p")
 ifeq ($(MACHINE_CHIP_SHORT),M5)
 MODEL_REPO ?= mlx-community/Inkling-2-Mini-oQ4e-mtp
-else
-MODEL_REPO ?= mlx-community/Qwen3.6-35B-A3B-nvfp4
 endif
+MODEL_REPO ?=
 MODEL_SLUG ?= $(subst /,__,$(MODEL_REPO))
 MODEL_DIR  ?= models/$(MODEL_SLUG)
+
+# First recipe line of every target that needs MODEL_REPO.
+REQUIRE_MODEL_REPO = @if [ -z "$(strip $(MODEL_REPO))" ]; then \
+	echo "MODEL_REPO is empty: no default chat model on this machine ($(or $(MACHINE_CHIP_SHORT),chip not detected))."; \
+	echo "Pass one explicitly, e.g. make $@ MODEL_REPO=org/repo"; exit 1; fi
 
 include make/model.mk    # model download, machine detection, system tuning
 include make/omlx.mk     # omlx multi-model server (default) + benchmarking
 include make/vllm.mk     # vllm-mlx server (alternative engine)
 include make/sd.mk       # stable-diffusion.cpp server (text-to-image)
+include make/mlxserve.mk # mlx-serve (image / video / music generation)
 include make/legacy.mk   # mlx_lm.server (legacy, testing only)
 
 .PHONY: help quickstart install server-install test lint format typecheck clean
@@ -47,6 +55,7 @@ help: ## Show this help
 		'OMLX_PORT'     '$(OMLX_PORT)' \
 		'VLLM_PORT'     '$(VLLM_PORT)' \
 		'SD_PORT'       '$(SD_PORT)' \
+		'MLXS_PORT'     '$(MLXS_PORT)' \
 		'PORT (legacy)' '$(PORT)'
 	@printf '\n\033[1mExamples\033[0m\n'
 	@printf '  %s\n' \
@@ -56,6 +65,7 @@ help: ## Show this help
 		''
 
 quickstart: ## One-click: deps -> download model -> start omlx -> health-check
+	$(REQUIRE_MODEL_REPO)
 	@MODEL_REPO="$(MODEL_REPO)" MODEL_DIR="$(MODEL_DIR)" \
 		HOST="$(HOST)" PORT="$(PORT)" \
 		HF_TOKEN="$(HF_TOKEN)" \

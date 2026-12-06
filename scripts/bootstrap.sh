@@ -15,7 +15,9 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Machine-aware MODEL_REPO defaults (mirrors Makefile logic)
+# Machine-aware MODEL_REPO defaults (mirrors Makefile logic): only the M5 has a
+# default chat model. The M2 Pro is generation-only since 2026-12-06, and a failed
+# chip detection must not silently download a model.
 MACHINE_CHIP_SHORT="$(
   bash "$REPO_ROOT/scripts/detect_machine.sh" --quiet 2>/dev/null \
     | sed -n "s/^MACHINE_CHIP_SHORT='\(.*\)'/\1/p"
@@ -23,10 +25,15 @@ MACHINE_CHIP_SHORT="$(
 if [ "$MACHINE_CHIP_SHORT" = "M5" ]; then
   DEFAULT_REPO="mlx-community/Inkling-2-Mini-oQ4e-mtp"
 else
-  DEFAULT_REPO="mlx-community/Qwen3.6-35B-A3B-nvfp4"
+  DEFAULT_REPO=""
 fi
 
 MODEL_REPO="${MODEL_REPO:-$DEFAULT_REPO}"
+if [ -z "$MODEL_REPO" ]; then
+  echo "MODEL_REPO is empty: no default chat model on this machine (${MACHINE_CHIP_SHORT:-chip not detected})." >&2
+  echo "Pass one explicitly: MODEL_REPO=org/repo make quickstart" >&2
+  exit 1
+fi
 MODEL_SLUG="${MODEL_REPO//\//__}"
 MODEL_DIR="${MODEL_DIR:-models/${MODEL_SLUG}}"
 HOST="${HOST:-0.0.0.0}"

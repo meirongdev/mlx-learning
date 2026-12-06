@@ -84,5 +84,12 @@ models-sd/
 sd-server.pid
 sd-server.log
 
+# mlx-serve (make mlxserve-start)
+mlx-serve.pid
+mlx-serve.log
+
 # mtplx CLI artifacts (tune/bench raw logs)
 outputs/
+
+# Local listening samples / generated media (not committed)
+artifacts/

@@ -13,6 +13,7 @@ detect-machine: ## Print chip / RAM / bandwidth / GPU wired limit
 
 model-download: server-install ## Download MODEL_REPO into MODEL_DIR (HF_TOKEN optional)
 	@bash scripts/detect_machine.sh
+	$(REQUIRE_MODEL_REPO)
 	@echo "Target: $(MODEL_REPO) -> $(MODEL_DIR)"
 	@mkdir -p "$(dir $(MODEL_DIR))"
 	@HF_TOKEN="$(HF_TOKEN)" MODEL_REPO="$(MODEL_REPO)" MODEL_DIR="$(MODEL_DIR)" $(PYTHON) -c '\

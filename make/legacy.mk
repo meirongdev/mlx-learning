@@ -25,6 +25,7 @@ EXTRA_SERVER_ARGS     ?=
 server-bootstrap: model-download server-start ## Download the model then start the legacy server
 
 server-start: server-install ## Start SERVER_MODULE on HOST:PORT, wait until listening
+	$(REQUIRE_MODEL_REPO)
 	@if [ ! -d "$(MODEL_DIR)" ]; then \
 		echo "Model directory not found: $(MODEL_DIR)"; \
 		echo "Run: make model-download HF_TOKEN=... MODEL_REPO=$(MODEL_REPO)"; \
