@@ -18,6 +18,11 @@ Almost every result below follows from that one equation.
 
 So the older M2 Pro is **faster** for plain decode. The M5 narrows the gap on
 prompt prefill (compute-bound) and on anything touching its neural accelerators.
+Same build, same omlx 0.8.5, Qwen4-35B-A3B 4bit: the M2 Pro decodes **+7.5%** faster
+(54.56 vs 50.75 tok/s), the M5 prefills **~2.4×** faster (~701 vs 296 tok/s at ~4.9k
+tokens, methods differ slightly). The decode lead is far smaller than the 1.30×
+bandwidth ratio, and the prefill gap is why the M2 Pro stopped serving chat models on
+2026-12-06 — see [Qwen4 on both machines](#qwen4-35b-a3b-on-m5-fastest-decode-measured-here-but-only-the-plain-4bit-fits).
 
 ### Why A3B MoE instead of a dense 27B
 
@@ -233,7 +238,9 @@ Full data: [`benchmarks/m5-gemma4-mtp-20260817.md`](./benchmarks/m5-gemma4-mtp-2
 
 ## Reference numbers
 
-Qwen3.6-35B-A3B, warmup + 512-token generation.
+Qwen3.6-35B-A3B, warmup + 512-token generation. **None of the M2 Pro chat models below
+is on disk any more**: the box became generation-only on 2026-12-06 and Qwen3.6, Ornith,
+Gemma 4 and Qwen4 were deleted. The rows stay as history.
 
 ### omlx (default server)
 
@@ -289,6 +296,17 @@ cost: the plain 4bit stays faster and 1.5–2 GB smaller. Smoke tests only (text
 4.9k-token retrieval) — no quality eval, and no time-to-answer figure for a model that
 defaults to `reasoning_effort: high`.
 
+**The same build on the M2 Pro** (omlx 0.8.5, 2026-12-06, power state not recorded —
+[`m2pro-qwen4-35b-a3b-20261206.md`](./benchmarks/m2pro-qwen4-35b-a3b-20261206.md)):
+
+| Machine | Decode general | Decode code | Uncached prefill, ~4.9k tokens | Resident |
+|---|---:|---:|---:|---:|
+| M2 Pro (200 GB/s) | **54.56** | **53.98** | 296 tok/s (median of 3, `max_tokens: 1`) | 19.4–19.5 GB, loaded with nothing quit |
+| M5 (153.6 GB/s) | 50.75 | 50.75 | **~701 tok/s** (one cold request, server timing) | 19.7 GB, five apps quit first |
+
+`mlx-bench` at 512 tokens agrees: 54.65 tok/s. The model was deleted the same day when
+the M2 Pro stopped serving chat models.
+
 #### Ornith 1.5 beats the deployed Qwen3.6 on decode, M2 Pro
 
 Measured 2026-08-21, omlx 0.6.3rc2, same box and session —
@@ -316,10 +334,54 @@ Neither checkpoint can speculate: both declare `mtp_num_hidden_layers: 1` and sh
 but the conversion carries no `visual.*` weights.
 
 **Ornith took over as the M2 Pro's omlx default on 2026-08-25** on the strength of the
-decode number above; Qwen3.6-nvfp4 stays on disk and still wins prefill, so pick it
-explicitly for long-prompt work. Serving details, including the `:fast` profile and the
+decode number above, and stayed it until **2026-12-06, when both it and Qwen3.6-nvfp4
+were deleted** (the box became generation-only). Serving details, including the `:fast` profile and the
 accuracy it costs, are in
 [serving.md](./serving.md#defaults-pinning-and-fallback-are-three-different-flags).
+
+### Generation workloads on the M2 Pro
+
+Measured 2026-12-06, M2 Pro, omlx 0.8.5 / mlx-serve 26.12.2 / sd.cpp `8caa3f9` / mlx-video 0.0.1, AC power
+(checked after the runs) — [`m2pro-generation-stack-20261206.md`](./benchmarks/m2pro-generation-stack-20261206.md).
+Diffusion is compute-bound, so these are the numbers the M2 Pro's missing neural accelerators hurt most.
+
+| Workload | Model (runtime) | Result | Resident |
+|---|---|---|---:|
+| Image 1024², 4 steps | FLUX.2-klein-4B (**mlx-serve**) | **40.5 s** — 1.9× faster than sd.cpp | 4.3 GB |
+| | FLUX.2-klein-4B (sd.cpp, Q4_0) | 76.3 s (61.4 sampling + 14.0 VAE) | ~6.1 GB |
+| Image 1024², 8 steps | **Qwen-Image-2.1-Turbo** 4-bit (mlx-serve) | **118.8 s**; the only model here that renders Chinese text correctly | 15.8 GB |
+| Image 1024², 40 steps | Qwen-Image-2.1 base 4-bit (mlx-serve) | ~576 s projected (14.3 s/step) | 15.8 GB |
+| Music, 60 s | ACE-Step 1.5 XL-Turbo 8-bit (mlx-serve) | **17.6 s** (3.4× real time) | 6.6 GB |
+| TTS, 760 chars | Ming-3.0-tts 0.5B 8-bit (omlx) | 3.6× real time | 1.4 GB |
+| | Qwen3-TTS 1.7B CustomVoice 8-bit (omlx) | 1.7–1.9× real time (2.4–2.6× on 188 chars) | 3.0 GB |
+| ASR, 481 s mp3 | Qwen3-ASR 1.7B 8-bit (omlx) | **32.5 s** (14.8× real time), 0.6% error | 2.4 GB |
+| | FireRedASR2-AED (omlx) | 155.3 s, 0.5% error, no punctuation | 4.3 GB |
+| Video, 5 s 832×480 | Wan2.2 TI2V-5B q8 (mlx-video) | **~67 min** projected (91.8 s/step × 40); 37.5 GB peak footprint — swaps | — |
+| | LTX-2.5 4-bit (mlx-serve) | refused: needs ~25.6 GB resident, ~29.7 GB free | — |
+| Embedding index, 800-char passages | Qwen3-Embedding-4B DWQ (omlx) | 2.1 docs/s Chinese, 2.4 English | 2.1 GB |
+| | Qwen3-Embedding-8B DWQ (omlx) | 1.2 / 1.3 docs/s — and no measurable quality gain | 4.0 GB |
+| Rerank top 20 | Qwen3-Reranker-0.6B / bge-v2-m3 / jina-v3.5 (omlx) | 0.8–1.7 s per query | 0.3–2.1 GB |
+| | Qwen3-Reranker-4B 4-bit (omlx) | 9.4–10.3 s per query; **evicted 4× under the 10 GB cap** | 2.1 GB + activations |
+
+Removed from the M2 Pro on 2026-12-07, after these runs: the sd.cpp files, the Qwen-Image-2.1 base, FireRedASR2, the 8B
+embedding and every reranker. The rows stay as measurements.
+
+**Video does not fit a 32 GB Mac at usable speed** — the M5 has the same RAM, so this is not fixed by moving it.
+
+**omlx's `/v1/embeddings` gets slower with bigger batches**: Qwen3-Embedding-4B runs 423 tok/s at one input per request,
+278 at four, 171 at sixteen (padding), and concurrent single-input requests are serialized (no gain at 4 workers).
+Index one passage per request.
+
+**Search: Qwen3-Embedding-4B with a query instruction, no reranker.** On 100 SciFact claims the `Instruct: …\nQuery: …`
+prefix on queries adds +3.6 nDCG@10 (84.7; bootstrap CI [+0.9, +6.5]); the 8B embedding adds nothing measurable on
+either set; and no reranker beats the best base — the best (Qwen3-Reranker-4B, with the task instruction) reaches
+86.2 (+1.5, CI [−2.2, +5.5]) at ~9.5 s per query, and every reranker lowers Chinese DuRetrieval
+(97.0 → 91.4–96.0). [§6 of the report](./benchmarks/m2pro-generation-stack-20261206.md#6-search-omlx-v1embeddings--v1rerank).
+
+**mlx-serve could run the same four omlx models, but its audio is WAV-only** (2026-12-07, M2 Pro, omlx 0.8.5 vs
+mlx-serve 26.12.2, same weights): identical embeddings (cosine ≥ 0.99987) and ASR transcripts, Qwen3-TTS 3.0× vs
+2.3–2.4× real time, ASR 28.2 vs 30.8 s on the 8-minute clip — but it refuses mp3 uploads and mp3 output, which both
+homelab speech callers use, so omlx stays. [Report](./benchmarks/m2pro-omlx-vs-mlxserve-speech-20261207.md).
 
 ### vllm-mlx 0.3.0 (alternative engine)
 

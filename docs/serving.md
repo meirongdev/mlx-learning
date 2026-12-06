@@ -1,13 +1,14 @@
 # Serving
 
-Operational detail for the four server stacks. Speed comparisons are in
+Operational detail for the five server stacks. Speed comparisons are in
 [performance.md](./performance.md); what to serve is in [models.md](./models.md).
 
 | Server               | Start               | Endpoint                                      | Purpose |
 |----------------------|---------------------|-----------------------------------------------|---------|
 | omlx                 | `make omlx-start`   | `http://127.0.0.1:8000/v1`                    | **Default.** All model classes: chat, VLM, embeddings, rerank, audio |
 | vllm-mlx             | `make vllm-start`   | `http://127.0.0.1:8000/v1`                    | Alternative engine; at parity with omlx since 0.5.4rc1 |
-| stable-diffusion.cpp | `make sd-start`     | `http://127.0.0.1:7860/v1/images/generations` | Text-to-image (FLUX.2 Klein 4B) |
+| stable-diffusion.cpp | `make sd-start`     | `http://127.0.0.1:7860/v1/images/generations` | Text-to-image (FLUX.2 Klein 4B). Not installed on the M2 Pro since 2026-12-07 |
+| mlx-serve            | `make mlxserve-start` | `http://127.0.0.1:11234/v1`                 | Image, video and music generation (M2 Pro) — [below](#mlx-serve-image-video-music) |
 | mlx_lm.server        | `make server-start` | `http://127.0.0.1:5001/v1`                    | Legacy, single-model, testing only |
 
 omlx and vllm-mlx both bind `:8000` — stop one before starting the other.
@@ -50,7 +51,8 @@ That mistake put a wrong "the TTLs are not in force" note in
 `make/omlx.mk`'s `OMLX_EXTRA_ARGS` documents the intended configuration but only
 applies to the nohup source-install fallback (`OMLX_FORCE_NOHUP=1`). **To change
 live behaviour: edit `~/.omlx/settings.json`, then `make omlx-restart`.**
-(The M2 Pro's `settings.json` currently uses tier `custom` with a 30 GB ceiling.)
+(The M2 Pro's `settings.json` uses tier `custom` with a 10 GB ceiling since 2026-12-06,
+so that mlx-serve can have 17 GB of the 27 GB wired limit; it was 30 GB while the box served chat.)
 
 The Makefile targets are thin wrappers: `scripts/omlx.sh` owns all of omlx's
 real logic, while the other three stacks (vllm-mlx, stable-diffusion.cpp,
@@ -326,6 +328,8 @@ endpoint.
 
 FLUX.2 Klein 4B distilled, text-to-image, on `:7860` via the OpenAI
 `/v1/images/generations` shape — chosen so it coexists with omlx on 8000.
+**Its binaries and weights were removed from the M2 Pro on 2026-12-07**: mlx-serve runs the same model 1.9× faster
+([performance.md](./performance.md#generation-workloads-on-the-m2-pro)). The targets below reinstall it.
 
 ```bash
 make sd-install           # macOS ARM64 binary -> bin/
@@ -336,6 +340,49 @@ make sd-start
 Needs three files, not one: FLUX.2 uses an **LLM** (Qwen3-4B) as its text
 encoder rather than CLIP/T5. The distilled model requires `--cfg-scale 1.0
 --steps 4` (set in `make/sd.mk` as `SD_EXTRA_ARGS`).
+
+## mlx-serve (image, video, music)
+
+[ddalcu/mlx-serve](https://github.com/ddalcu/mlx-serve) (MIT) is a prebuilt Zig/MLX server
+with the media endpoints omlx lacks. Installed on the M2 Pro on 2026-12-06, from its own
+Homebrew tap (a third-party tap: brew may ask you to `brew trust ddalcu/mlx-serve` first):
+
+```bash
+make mlxserve-install                                   # brew tap + install (prebuilt, ~300 MB)
+make mlxserve-pull MLXS_REPO=Runpod/FLUX.2-klein-4B-mflux-4bit
+make mlxserve-start                                     # 127.0.0.1:11234, models load on demand
+make mlxserve-status                                    # PID, port, the models it can serve
+```
+
+| Endpoint | Models (pulled on the M2 Pro) | Request |
+|---|---|---|
+| `POST /v1/images/generations` | `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`, `Runpod/FLUX.2-klein-4B-mflux-4bit` | OpenAI shape: `model`, `prompt`, `size` (`"1024x1024"`), `seed`, `steps` (0 = model default) → `data[0].b64_json` |
+| `POST /v1/audio/music-generations` | `ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-8bit` | `model`, `prompt` (style), `lyrics` (`[verse]`/`[chorus]` tags) or `instrumental: true`, `vocal_language`, `duration_seconds` (10–600), `seed` → raw WAV |
+| `POST /v1/video/generations` | none on the M2 Pro (see below) | `model`, `prompt`, `width`, `height`, `num_frames`, `steps`, `seed` → base64 `rgb8` frames in `data`, `pcm_s16le` in `audio_data` — **mux them yourself** (ffmpeg) |
+
+What to know before relying on it:
+
+- **Bind address.** Its own default is `0.0.0.0` with no API key. `make mlxserve-start`
+  passes `MLXS_HOST=127.0.0.1`; override deliberately (`MLXS_HOST=<tailscale-ip>`), and add
+  `--api-key-file` via `MLXS_EXTRA_ARGS` if it faces a network.
+- **Its own model store.** `~/.mlx-serve/models/<org>/<repo>`, not `models/`, so omlx never
+  tries to classify image or video packs. `mlx-serve list` shows what is on disk.
+- **Memory is shared with omlx.** Both draw on the same 27 GB GPU wired limit. omlx is capped
+  at 10 GB (`memory_guard_custom_ceiling_gb` in `~/.omlx/settings.json`, since 2026-12-06) and
+  mlx-serve plans within `MLXS_GPU_CEILING_GIB` (17) with one resident model
+  (`--max-resident-models 1`, `--idle-evict-secs 900`). 17 is set by Qwen-Image-2.1 (15.8 GB
+  resident); at 15 it is refused with `needs ~15.76 GB, more than --max-resident-mem`. Keep the
+  two ceilings summing to ≤ 27 GB.
+- **Video does not fit.** LTX-2.5 needs ~25.6 GB resident and ~29.7 GB free, which this 32 GB
+  machine cannot provide even with omlx stopped ([models.md](./models.md#generation-models--m2-pro)).
+- **Not a service.** `make mlxserve-start` runs it under `nohup` with `mlx-serve.pid` /
+  `mlx-serve.log` at the repo root; it does not come back after a reboot.
+- **It could serve the speech models too, but not the callers.** mlx-serve also runs Qwen3-TTS, Ming-3.0-tts,
+  Qwen3-ASR and Qwen3-Embedding, but `/v1/audio/transcriptions` takes WAV only and `/v1/audio/speech` answers WAV
+  only (Qwen3-TTS ignores `response_format: "mp3"`, Ming rejects it). The homelab sends mp3 to ASR and asks TTS for
+  mp3, so those models stay on omlx. [Report](./benchmarks/m2pro-omlx-vs-mlxserve-speech-20261207.md)
+- **No neural accelerators on the M2 Pro.** Its `--w8a8` int8 path and the int8 attention
+  kernels need an M5-class GPU and stay off here; diffusion runs on the plain GPU path.
 
 ## mlx_lm.server (legacy)
 
@@ -352,8 +399,8 @@ make verify               # smoke-test + inspect the local config.json
 
 omlx under Homebrew logs to `$(brew --prefix)/var/log/omlx.log` and
 `~/.omlx/logs/`; the repo-root `omlx-server.pid`/`.log` pair is used only by the
-source-install fallback. The other three servers do use repo-root PID + log
-files: `vllm-server.*`, `sd-server.*`, `mlx-server.*`. All are gitignored.
+source-install fallback. The other servers do use repo-root PID + log
+files: `vllm-server.*`, `sd-server.*`, `mlx-serve.*`, `mlx-server.*`. All are gitignored.
 
 ## Metrics (Prometheus)
 
@@ -434,7 +481,7 @@ and any shorter window mostly reads zero.
 - **Prefill-guard rejections.** `ServerMetrics.preflight_rejections` defines
   `hard_limit` / `admission_paused` buckets, but `record_preflight_rejection()`
   has **no caller anywhere in the package** and no route exposes it. With
-  `prefill_memory_guard` on and a 30 GB custom ceiling, guard rejections are
+  `prefill_memory_guard` on and a custom ceiling, guard rejections are
   currently invisible from every source, this collector included.
 
 Series count grows with the model catalog — `stats.json` keeps every model ever

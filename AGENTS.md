@@ -22,34 +22,38 @@ update the README in the same commit, or the two start contradicting each other.
 
 ## The machines
 
-Two 32 GB boxes with different memory subsystems. The Makefile picks
-`MODEL_REPO` per machine (M5 → Inkling 2 Mini, else → Qwen) — **not the same thing as
-the model omlx serves by default**, and on the M2 Pro the two now differ.
+Two 32 GB boxes with different memory subsystems **and different jobs**. The
+Makefile's `MODEL_REPO` is set only on the M5 (→ Inkling 2 Mini); everywhere else
+it is empty and the model targets refuse to run without an explicit one.
 
-| Machine        | Bandwidth  | Serves (via omlx) |
-| -------------- | ---------- | ----------------- |
-| M2 Pro MacBook | 200 GB/s   | `ornith-ai/Ornith-1.5-35B-A3B-MLX-4bit` (MoE, text-only) since 2026-08-25 |
-| M5 MacBook Pro | 153.6 GB/s | `mlx-community/Inkling-2-Mini-oQ4e-mtp` (Looped MoE VLM) |
+| Machine        | Bandwidth  | Role |
+| -------------- | ---------- | ---- |
+| M2 Pro MacBook | 200 GB/s   | **Generation-only since 2026-12-06** — no chat LLM on disk. omlx serves ASR, TTS and embeddings (no reranker: none helped); image and music generation run on their own stacks. Video does not fit 32 GB. Chat models live on other machines |
+| M5 MacBook Pro | 153.6 GB/s | Chat/VLM via omlx: `mlx-community/Inkling-2-Mini-oQ4e-mtp` (Looped MoE VLM) |
 
 Decode is memory-bandwidth bound, so **the older M2 Pro is faster** for plain
 decode — a plain-decode statement only, since speculation inverts the ranking.
+Prefill and diffusion are compute-bound, and there the M5's neural accelerators
+win (~2.4× on prefill) — the reason the M2 Pro stopped serving chat models.
 
-Four server stacks are wired up, and two of them want the same port:
+Five server stacks are wired up, and two of them want the same port:
 
 | Stack | Start | Port | Role |
 |-------|-------|------|------|
 | omlx | `make omlx-start` | `:8000` | **Default.** Chat, VLM, embeddings, rerank, audio |
 | vllm-mlx | `make vllm-start` | `:8000` | Alternative engine — **collides with omlx, stop one before starting the other** |
-| stable-diffusion.cpp | `make sd-start` | `:7860` | Text-to-image (FLUX.2 Klein 4B) |
+| mlx-serve | `make mlxserve-start` | `:11234` | Image + music generation (M2 Pro). **Shares the 27 GB GPU limit with omlx**: omlx capped at 10 GB, mlx-serve at 17 |
+| stable-diffusion.cpp | `make sd-start` | `:7860` | Text-to-image (FLUX.2 Klein 4B) — 1.9× slower than mlx-serve; removed from the M2 Pro 2026-12-07 (`make sd-install sd-model-download` restores it) |
 | mlx_lm.server | `make server-start` | `:5001` | Legacy, single-model, testing only |
 
 ## Hard rules
 
 1. **Identify the machine first.** Any download / serve / benchmark step runs
    `make detect-machine` (or `scripts/detect_machine.sh`) first, or its output is
-   unattributable. Failure is silent and expensive: the Makefile falls back to the
-   Qwen `MODEL_REPO`, which is **not on disk on the M5** (removed 2026-06-28), so a
-   failed detect on that box means a 19 GB download and a benchmark of the wrong model.
+   unattributable. A failed detect leaves `MODEL_REPO` empty (as on the M2 Pro), so
+   the model targets stop with an error; before 2026-12-06 they fell back to a Qwen
+   repo and silently downloaded 19 GB and benchmarked the wrong model. Pass
+   `MODEL_REPO=` explicitly rather than trusting a default.
 2. **Speculative decoding is conditional — work out the break-even before
    enabling it, never by reputation.** It ranges from −12% to +98% across the
    machine × model × runtime combinations measured here; parallel decoding

@@ -19,7 +19,8 @@ That runs `scripts/bootstrap.sh`, which is idempotent and re-runnable:
 1. Verifies macOS + Apple Silicon, prints the detected machine
 2. Installs `uv` via the official installer if missing
 3. `uv sync --extra server`
-4. Downloads the machine-appropriate `MODEL_REPO` into `models/` (skipped if complete)
+4. Downloads the machine-appropriate `MODEL_REPO` into `models/` (skipped if complete).
+   Only the M5 has a default; elsewhere pass one (`make quickstart MODEL_REPO=org/repo`)
 5. Installs omlx via Homebrew if missing
 6. Starts omlx on `0.0.0.0:8000` and health-checks `GET /v1/models`
 
@@ -39,24 +40,23 @@ Then `make help` lists every target, grouped by stack, with the current configur
 - [`uv`](https://github.com/astral-sh/uv) — auto-installed by `make quickstart`
 - Optional: `HF_TOKEN`, only for gated/private repos. The default models are public.
 
-## Two machines, two defaults
+## Two machines, two jobs
 
-This repo is shared between two 32 GB dev boxes, and the default model is chosen
-per-machine by `scripts/detect_machine.sh`:
+This repo is shared between two 32 GB dev boxes, detected by
+`scripts/detect_machine.sh`:
 
-| Machine     | Bandwidth  | Default model | Quantization |
-|-------------|------------|--------------|--------------|
-| M2 Pro MBP  | 200 GB/s   | `mlx-community/Qwen3.6-35B-A3B-nvfp4` | NVFP4 (MoE, 35B total / 3B active) |
-| M5 MBP      | 153.6 GB/s | `mlx-community/Inkling-2-Mini-oQ4e-mtp` | oQ4e + DSpark MTP (Looped MoE VLM, 26.4B / 3.4B active) |
+| Machine     | Bandwidth  | Role | Default chat model (`MODEL_REPO`) |
+|-------------|------------|------|-----------------------------------|
+| M2 Pro MBP  | 200 GB/s   | **Generation-only since 2026-12-06**: image and music (mlx-serve), ASR, TTS, embeddings (omlx); video does not fit | none — targets that need one stop and ask for `MODEL_REPO=` |
+| M5 MBP      | 153.6 GB/s | Chat / VLM | `mlx-community/Inkling-2-Mini-oQ4e-mtp` (oQ4e + DSpark MTP, Looped MoE VLM, 26.4B / 3.4B active) |
 
-That is the **Makefile's** `MODEL_REPO`, which `make bench` and
-`make model-download` act on. The **omlx server's** default is a separate setting
-(`is_default`), and on the M2 Pro the two differ: omlx has served
-`ornith-ai/Ornith-1.5-35B-A3B-MLX-4bit` since 2026-08-25 —
+`MODEL_REPO` is what `make bench` and `make model-download` act on; the **omlx
+server's** default is a separate setting (`is_default`) —
 [docs/serving.md](./docs/serving.md#defaults-pinning-and-fallback-are-three-different-flags).
 
 Decode is memory-bandwidth-bound, so the **older M2 Pro is faster** for plain
-decode. Identify the host before running anything heavy — `make model-download`,
+decode; prefill and diffusion are compute-bound and the M5's neural accelerators win
+there (~2.4× on prefill), which is why chat moved off the M2 Pro. Identify the host before running anything heavy — `make model-download`,
 `make omlx-start`, `make bench` and `scripts/bootstrap.sh` all print this header
 automatically:
 
@@ -95,10 +95,11 @@ The API slug is the repo name with `/` replaced by `__`. Note that
 `/v1/embeddings` and `/v1/rerank` need two **different** models — see
 [docs/models.md](./docs/models.md).
 
-Three other stacks are wired up: **vllm-mlx** (`make vllm-start`, alternative
-engine, also port 8000), **stable-diffusion.cpp** (`make sd-start`, text-to-image
-on 7860), and the legacy **mlx_lm.server** (`make server-start`, port 5001).
-Setup and trade-offs for all four: [docs/serving.md](./docs/serving.md).
+Four other stacks are wired up: **vllm-mlx** (`make vllm-start`, alternative
+engine, also port 8000), **mlx-serve** (`make mlxserve-start`, image / video /
+music generation on 11234), **stable-diffusion.cpp** (`make sd-start`,
+text-to-image on 7860; not installed on the M2 Pro), and the legacy **mlx_lm.server** (`make server-start`,
+port 5001). Setup and trade-offs for all five: [docs/serving.md](./docs/serving.md).
 
 ### Metrics
 
@@ -133,9 +134,11 @@ Options: `--omlx-url`, `--prompt`, `--max-tokens`, `--warmup/--no-warmup`,
 `--unload/--no-unload`, `--verbose`. Use `--no-unload` against vllm-mlx, which
 has no per-model unload endpoint.
 
-Current headline: **63.33 tok/s** warm @ 512 tokens for Ornith-1.5-35B-A3B-4bit
-on the M2 Pro under omlx 0.6.3rc2 — the fastest decode measured here, +7.7% over
-Qwen3.6-35B-A3B-nvfp4's **59.11 tok/s**, though its prefill is 3.4% slower. Two
+Fastest decode measured here: **63.33 tok/s** warm @ 512 tokens for Ornith-1.5-35B-A3B-4bit
+on the M2 Pro under omlx 0.6.3rc2 (+7.7% over Qwen3.6-35B-A3B-nvfp4's **59.11 tok/s**) —
+history now: both were deleted on 2026-12-06 when the M2 Pro became generation-only. Its
+generation numbers (image, music, speech) are in
+[docs/performance.md](./docs/performance.md#generation-workloads-on-the-m2-pro). Two
 findings worth knowing before optimizing anything:
 
 - **Quantization choice is machine-dependent.** On M2 Pro every 4-bit format
@@ -167,6 +170,7 @@ make/
   omlx.mk            omlx lifecycle, metrics, + `bench`
   vllm.mk            vllm-mlx lifecycle
   sd.mk              stable-diffusion.cpp lifecycle
+  mlxserve.mk        mlx-serve lifecycle + model pulls (image / video / music)
   legacy.mk          mlx_lm.server lifecycle + `verify`
 docs/                models.md, performance.md, serving.md, benchmarks/
 scripts/
