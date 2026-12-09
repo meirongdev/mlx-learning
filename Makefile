@@ -38,6 +38,7 @@ include make/vllm.mk     # vllm-mlx server (alternative engine)
 include make/sd.mk       # stable-diffusion.cpp server (text-to-image)
 include make/mlxserve.mk # mlx-serve (image / video / music generation)
 include make/ltx.mk      # ltx-2-mlx (LTX-2.5 text/image-to-video CLI)
+include make/ltxs.mk     # ltx-serve (the CLI behind an HTTP API: OpenAI /v1/videos, M2 Pro)
 include make/legacy.mk   # mlx_lm.server (legacy, testing only)
 
 .PHONY: help quickstart install server-install test lint format typecheck clean

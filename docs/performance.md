@@ -420,7 +420,7 @@ Diffusion is compute-bound, so these are the numbers the M2 Pro's missing neural
 
 | Workload | Model (runtime) | Result | Resident |
 |---|---|---|---:|
-| Image 1024², 4 steps | FLUX.2-klein-4B (**mlx-serve**) | **40.5 s** — 1.9× faster than sd.cpp | 4.3 GB |
+| Image 1024², 4 steps | FLUX.2-klein-4B (**mlx-serve**; removed from the M2 Pro 2026-12-09) | **40.5 s** — 1.9× faster than sd.cpp | 4.3 GB |
 | | FLUX.2-klein-4B (sd.cpp, Q4_0) | 76.3 s (61.4 sampling + 14.0 VAE) | ~6.1 GB |
 | Image 1024², 8 steps | **Qwen-Image-2.1-Turbo** 4-bit (mlx-serve) | **118.8 s**; the only model here that renders Chinese text correctly | 15.8 GB |
 | Image 1024², 40 steps | Qwen-Image-2.1 base 4-bit (mlx-serve) | ~576 s projected (14.3 s/step) | 15.8 GB |

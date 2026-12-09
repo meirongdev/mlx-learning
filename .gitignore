@@ -92,6 +92,11 @@ mlx-serve.log
 vendor/
 models-ltx/
 
+# ltx-serve ad-hoc runs (make ltxs-start). The service the gateway uses is a LaunchAgent
+# managed from the homelab repo and logs under ~/.local/var/log/.
+ltx-serve.pid
+ltx-serve.log
+
 # mtplx CLI artifacts (tune/bench raw logs)
 outputs/
 

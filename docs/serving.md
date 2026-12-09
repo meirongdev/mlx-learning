@@ -10,10 +10,11 @@ Operational detail for the five server stacks. Speed comparisons are in
 | stable-diffusion.cpp | `make sd-start`     | `http://127.0.0.1:7860/v1/images/generations` | Text-to-image (FLUX.2 Klein 4B). Not installed on the M2 Pro since 2026-12-07 |
 | mlx-serve            | `make mlxserve-start` | `http://127.0.0.1:11234/v1`                 | Image, video and music generation (M2 Pro) — [below](#mlx-serve-image-video-music) |
 | mlx_lm.server        | `make server-start` | `http://127.0.0.1:5001/v1`                    | Legacy, single-model, testing only |
+| ltx-serve            | `make ltxs-start`   | `http://127.0.0.1:11235/v1/videos`            | Text-to-video (LTX-2.5) over HTTP — the CLI behind an API, [below](#ltx-serve-video-over-http-11235) |
 
 omlx and vllm-mlx both bind `:8000` — stop one before starting the other.
 
-Video is not served: it runs through the **ltx-2-mlx** CLI (`make ltx-generate`), [below](#ltx-2-mlx-video-cli).
+Video runs through the **ltx-2-mlx** CLI (`make ltx-generate`); ltx-serve wraps that CLI, it is not another engine.
 
 ## omlx
 
@@ -351,6 +352,26 @@ Needs three files, not one: FLUX.2 uses an **LLM** (Qwen3-4B) as its text
 encoder rather than CLIP/T5. The distilled model requires `--cfg-scale 1.0
 --steps 4` (set in `make/sd.mk` as `SD_EXTRA_ARGS`).
 
+## Who can reach the servers (M2 Pro)
+
+**Tailnet peers and this Mac only — never the LAN.** Set up 2026-12-07 and checked from every local address
+(loopback, the Wi-Fi LAN address, OrbStack's bridge, the Tailscale address):
+
+| Server | How it listens | LAN | Tailnet | Local |
+|---|---|---|---|---|
+| omlx `:8000` | `server.host` in `~/.omlx/settings.json` = `<tailscale-ip>,127.0.0.1` | refused | ✅ | ✅ |
+| mlx-serve `:11234` | `127.0.0.1` only, plus `make mlxserve-tailnet` (Tailscale Serve TCP forward) | refused | ✅ | ✅ |
+
+- **Why binding the Tailscale address is enough for omlx**: macOS runs the strong host model here
+  (`sysctl net.inet.ip.check_interface` = 1), so a LAN packet addressed to the Tailscale IP is dropped.
+- **Keep the Tailscale address first in `server.host`.** omlx skips a *later* address that is not up yet and
+  never retries, which would leave the tailnet without omlx after a reboot. Listed first, a missing address makes
+  startup fail and the LaunchAgent (`KeepAlive`) retries until Tailscale is up.
+- **mlx-serve cannot do the same**: `--host` takes one address, so it stays on loopback and Tailscale forwards
+  to it. Forwarded requests arrive from `127.0.0.1` — fine for mlx-serve, which has no key; do not use the same
+  forward for omlx, whose auth checks trust loopback binds.
+- `make mlxserve-status` reports whether the forward is on; `make mlxserve-tailnet-off` removes it.
+
 ## mlx-serve (image, video, music)
 
 [ddalcu/mlx-serve](https://github.com/ddalcu/mlx-serve) (MIT) is a prebuilt Zig/MLX server
@@ -359,22 +380,24 @@ Homebrew tap (a third-party tap: brew may ask you to `brew trust ddalcu/mlx-serv
 
 ```bash
 make mlxserve-install                                   # brew tap + install (prebuilt, ~300 MB)
-make mlxserve-pull MLXS_REPO=Runpod/FLUX.2-klein-4B-mflux-4bit
+make mlxserve-pull MLXS_REPO=ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit
 make mlxserve-start                                     # 127.0.0.1:11234, models load on demand
 make mlxserve-status                                    # PID, port, the models it can serve
 ```
 
 | Endpoint | Models (pulled on the M2 Pro) | Request |
 |---|---|---|
-| `POST /v1/images/generations` | `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`, `Runpod/FLUX.2-klein-4B-mflux-4bit` | OpenAI shape: `model`, `prompt`, `size` (`"1024x1024"`), `seed`, `steps` (0 = model default) → `data[0].b64_json` |
+| `POST /v1/images/generations` | `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit` (FLUX.2-klein-4B removed 2026-12-09) | OpenAI shape: `model`, `prompt`, `size` (`"1024x1024"`), `seed`, `steps` (0 = model default) → `data[0].b64_json` |
 | `POST /v1/audio/music-generations` | `ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-8bit` | `model`, `prompt` (style), `lyrics` (`[verse]`/`[chorus]` tags) or `instrumental: true`, `vocal_language`, `duration_seconds` (10–600), `seed` → raw WAV |
 | `POST /v1/video/generations` | none on the M2 Pro (see below) | `model`, `prompt`, `width`, `height`, `num_frames`, `steps`, `seed` → base64 `rgb8` frames in `data`, `pcm_s16le` in `audio_data` — **mux them yourself** (ffmpeg) |
 
 What to know before relying on it:
 
-- **Bind address.** Its own default is `0.0.0.0` with no API key. `make mlxserve-start`
-  passes `MLXS_HOST=127.0.0.1`; override deliberately (`MLXS_HOST=<tailscale-ip>`), and add
-  `--api-key-file` via `MLXS_EXTRA_ARGS` if it faces a network.
+- **Bind address.** Its own default is `0.0.0.0` with no API key, and `--host` takes a single
+  address. `make mlxserve-start` binds `127.0.0.1`; tailnet peers reach it through a Tailscale Serve
+  TCP forward, `make mlxserve-tailnet` (`tailscale serve --bg --tcp=11234 tcp://127.0.0.1:11234`),
+  which Tailscale keeps across restarts and the LAN cannot use. See
+  [Who can reach the servers](#who-can-reach-the-servers-m2-pro).
 - **Its own model store.** `~/.mlx-serve/models/<org>/<repo>`, not `models/`, so omlx never
   tries to classify image or video packs. `mlx-serve list` shows what is on disk.
 - **Memory is shared with omlx.** Both draw on the same 27 GB GPU wired limit. omlx is capped
@@ -429,6 +452,40 @@ make ltx-generate PROMPT="..."     # --dfr, 768x512, 49 frames, --low-ram -> art
   together. Smaller text-to-video models, all untested here, are listed in
   [models-m2pro.md](./models-m2pro.md#video--ltx-2-mlx-cli-not-a-server).
 
+## ltx-serve (video over HTTP, `:11235`)
+
+The CLI has no port, so `src/mlx_learning/ltx_serve.py` wraps it in the three endpoints LiteLLM's `/v1/videos`
+already speaks. That is what the homelab gateway calls for its `m2/ltx-2.5-22b-q8` alias (2026-12-09):
+
+| Endpoint | Shape |
+|---|---|
+| `POST /v1/videos` | multipart / urlencoded / JSON — `prompt` (required), `seconds` (default 2), `size` (default `768x512`), `seed`, `audio` → `{"id":"vid_…","object":"video","status":"queued",…}` |
+| `GET /v1/videos/<id>` | the same object, `status` moving `queued` → `in_progress` → `completed` \| `failed` |
+| `GET /v1/videos/<id>/content` | the mp4 (H.264 + AAC) |
+| `GET /health` | queue depth and what is running — the only path without a key |
+
+```bash
+make ltxs-start        # ad-hoc on 127.0.0.1:11235 (the LaunchAgent is the service the gateway calls)
+make ltxs-tailnet      # tailscale serve --tcp=11235 — the LAN cannot reach it
+make ltxs-status
+```
+
+- **Async is the only shape.** 216 s for 2 s of video, 618 s for 5.7 s
+  ([performance.md](./performance.md#generation-workloads-on-the-m2-pro)). `llm.meirong.dev` carries Cloudflare's
+  100 s origin timeout, so a caller that waits synchronously gets a 524; it has to poll.
+- **The key is required on loopback too** (`~/.ltx-serve/api-key`, 0600; value = Vault `secret/homelab/ltx-serve`).
+  A connection forwarded by `tailscale serve` arrives looking local, so an open loopback would open the tailnet.
+- **One job at a time**; a fourth concurrent request is a 429. Before a run it waits up to 120 s for mlx-serve to
+  evict its resident model and then fails the job with the reason, rather than over-committing the 27 GB wired limit.
+- **It sets `AGX_RELAX_CDM_CTXSTORE_TIMEOUT=1` for the run.** Without it the macOS GPU watchdog kills sustained
+  Metal work while the display is awake (macOS 26.x + MLX 0.31.x, [mlx#3267](https://github.com/ml-explore/mlx/issues/3267)),
+  and this box keeps its display awake for `displaysleep`. `--no-relax-gpu-watchdog` turns the variable off.
+- **ffmpeg has to be on the run's PATH.** The CLI muxes with it as the last step, and neither a LaunchAgent nor an
+  ssh-spawned shell carries `/opt/homebrew/bin` — the diffusion finishes and the job then dies. The service adds the
+  Homebrew prefixes itself and refuses to start when ffmpeg is missing.
+- **Outputs are kept 24 h and 20 files** under `artifacts/ltx/served/`, one `.log` per job beside the mp4
+  (per-forward timings, the mode banner). Asking for a pruned one is a 410.
+
 ## mlx_lm.server (legacy)
 
 The original single-model server from mlx-lm, kept on `:5001` for testing a model
@@ -468,11 +525,12 @@ that overlapped: a long request is logged only when it *finishes*, so a check ma
 your run can miss it.
 
 The admin API needs a cookie from `POST /admin/api/login`, which requires
-`auth.api_key` to be set in `~/.omlx/settings.json`. It is currently `null`, so
-those endpoints return 401 to anything scripted. Do **not** reach for
-`skip_api_key_verification: true` to dodge that — `server.host` is `0.0.0.0`
-with `cors_origins: ["*"]`, so it would open the whole admin panel (settings
-edits, cache clears) to the LAN and Tailscale.
+`auth.api_key` to be set in `~/.omlx/settings.json` (it is, on the M2 Pro), so
+those endpoints return 401 to anything scripted without a session. Do **not** reach for
+`skip_api_key_verification: true` to dodge that — omlx listens beyond loopback
+(every tailnet peer on the M2 Pro; `0.0.0.0` with the Makefile default) with
+`cors_origins: ["*"]`, so it would open the whole admin panel (settings
+edits, cache clears) to everything that can reach the port.
 
 ### The textfile collector
 

@@ -22,7 +22,9 @@ That runs `scripts/bootstrap.sh`, which is idempotent and re-runnable:
 4. Downloads the machine-appropriate `MODEL_REPO` into `models/` (skipped if complete).
    Only the M5 has a default; elsewhere pass one (`make quickstart MODEL_REPO=org/repo`)
 5. Installs omlx via Homebrew if missing
-6. Starts omlx on `0.0.0.0:8000` and health-checks `GET /v1/models`
+6. Starts omlx on port 8000 and health-checks `GET /v1/models`. The Homebrew service binds what
+   `~/.omlx/settings.json` says — on the M2 Pro, the Tailscale address and loopback only
+   ([who can reach it](./docs/serving.md#who-can-reach-the-servers-m2-pro))
 
 Override inline (`PORT` / `HOST` / `MODEL_REPO` are all overridable), or set
 `SKIP_SERVER=1` to stop after the model download:
@@ -72,7 +74,7 @@ omlx is the default engine, on `:8000`, exposing `/v1/chat/completions`,
 `/v1/models`, `/v1/embeddings`, `/v1/rerank`, `/v1/responses` and `/v1/audio/*`.
 
 ```bash
-make omlx-start                  # start on 0.0.0.0:8000
+make omlx-start                  # start on :8000 (bind address: ~/.omlx/settings.json)
 make omlx-status                 # mode, endpoint, health, model count
 make omlx-logs
 make omlx-restart                # REQUIRED after `brew upgrade omlx`

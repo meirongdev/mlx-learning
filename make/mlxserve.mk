@@ -11,12 +11,16 @@
 # server plans within MLXS_GPU_CEILING_GIB (17) of the 27 GB wired limit, one model
 # at a time — 17 because Qwen-Image-2.1 needs 15.8 GB. Keep the two summing to <= 27.
 # Its LTX video packs do not fit a 32 GB Mac (they stay resident); video runs through make/ltx.mk.
+#
+# Network: the server binds loopback only; tailnet peers reach it through a Tailscale Serve TCP
+# forward (`make mlxserve-tailnet`), which the LAN cannot use. Never bind 0.0.0.0 — it has no API key.
 
-.PHONY: mlxserve-install mlxserve-pull mlxserve-start mlxserve-stop mlxserve-status mlxserve-logs
+.PHONY: mlxserve-install mlxserve-pull mlxserve-start mlxserve-stop mlxserve-status mlxserve-logs \
+	mlxserve-tailnet mlxserve-tailnet-off
 
 MLXS_BIN              ?= mlx-serve
 MLXS_MODEL_DIR        ?= $(HOME)/.mlx-serve/models
-# mlx-serve's own default is 0.0.0.0 with no key. Keep it local unless you mean it.
+# mlx-serve's own default is 0.0.0.0 with no key. Keep loopback; mlxserve-tailnet forwards to it.
 MLXS_HOST             ?= 127.0.0.1
 MLXS_PORT             ?= 11234
 MLXS_GPU_CEILING_GIB  ?= 17
@@ -76,6 +80,16 @@ mlxserve-status: ## Show mlx-serve PID, port and the models it can serve
 	@curl -fsS -m 3 "http://127.0.0.1:$(MLXS_PORT)/v1/models" 2>/dev/null \
 		| python3 -c 'import json,sys; [print("  " + m["id"]) for m in json.load(sys.stdin).get("data", [])]' \
 		|| echo "  (server not answering)"
+	@if tailscale serve status 2>/dev/null | grep -q ":$(MLXS_PORT)$$"; then \
+		echo "Tailnet: forwarded by tailscale serve (LAN: no)"; else echo "Tailnet: not exposed (make mlxserve-tailnet)"; fi
 
 mlxserve-logs: ## Tail the mlx-serve log
 	@tail -n 200 "$(MLXS_LOG)"
+
+mlxserve-tailnet: ## Expose mlx-serve to tailnet peers only (Tailscale Serve TCP forward to loopback)
+	@command -v tailscale >/dev/null 2>&1 || { echo "tailscale CLI not found"; exit 1; }
+	@case "$(MLXS_HOST)" in 127.0.0.1|localhost) ;; *) echo "MLXS_HOST=$(MLXS_HOST): the forward targets 127.0.0.1, bind there"; exit 1;; esac
+	tailscale serve --bg --yes --tcp=$(MLXS_PORT) tcp://127.0.0.1:$(MLXS_PORT)
+
+mlxserve-tailnet-off: ## Stop forwarding mlx-serve to the tailnet
+	tailscale serve --tcp=$(MLXS_PORT) off

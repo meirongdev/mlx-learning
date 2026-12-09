@@ -125,7 +125,6 @@ Served by **mlx-serve** on `:11234` ([serving.md](./serving.md#mlx-serve-image-v
 | Model (mlx-serve id) | Endpoint | Disk / resident | Use it for |
 |---|---|---|---|
 | `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit` | `/v1/images/generations` | 9.8 GB / 15.8 GB | **Default image model.** 8 steps baked into the checkpoint, ~2 min per 1024² image. The only model here that renders Chinese (and English) text correctly. Needs mlx-serve's 17 GB budget |
-| `Runpod/FLUX.2-klein-4B-mflux-4bit` | `/v1/images/generations` | 4.3 GB / 4.3 GB | Fast drafts: 4 steps, ~40 s per 1024² image. **Garbles any Chinese text** |
 | `ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-8bit` | `/v1/audio/music-generations` | 6.6 GB / 6.6 GB | Music with or without lyrics (Chinese works), 60 s in ~18 s |
 
 Removed 2026-12-07: the **Qwen-Image-2.1 base** (`mlx-community/Qwen-Image-2.1-MLX-4bit`, 9.8 GB; 40 steps ≈ 9.6 min
@@ -133,10 +132,16 @@ per image — pull it back if Turbo's 8-step look is ever not enough), and the *
 (`bin/`, `models-sd/`), which ran the same FLUX.2-klein 1.9× slower than mlx-serve. `make sd-install sd-model-download`
 restores them.
 
+Removed 2026-12-09: **FLUX.2-klein-4B** (`Runpod/FLUX.2-klein-4B-mflux-4bit`, 4.3 GB; 4-step drafts in ~40 s per
+1024² image, but it garbles any Chinese text). `make mlxserve-pull MLXS_REPO=Runpod/FLUX.2-klein-4B-mflux-4bit`
+restores it.
+
 ### Video — ltx-2-mlx (CLI, not a server)
 
 Video runs only through **ltx-2-mlx** (`make ltx-install`, `make ltx-model-download`, `make ltx-generate`), whose
-`--low-ram` streams the transformer from SSD instead of holding it resident. Weights live in `models-ltx/` —
+`--low-ram` streams the transformer from SSD instead of holding it resident. There is no video server that fits this
+box — **ltx-serve** (`:11235`) is a thin wrapper that puts the CLI behind OpenAI's `/v1/videos`, and it is what the
+homelab gateway calls ([serving.md](./serving.md#ltx-serve-video-over-http-11235)). Weights live in `models-ltx/` —
 not `models/`, which omlx scans. Both repos are gated (auto-approved licence on each page; needs a token that may
 read gated repos). Numbers: [performance.md](./performance.md#generation-workloads-on-the-m2-pro).
 

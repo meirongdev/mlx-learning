@@ -29,7 +29,7 @@ it is empty and the model targets refuse to run without an explicit one.
 
 | Machine        | Bandwidth  | Role |
 | -------------- | ---------- | ---- |
-| M2 Pro MacBook | 200 GB/s   | **Generation-only since 2026-12-06** — no chat LLM on disk. omlx serves ASR, TTS and embeddings (no reranker: none helped); image and music generation run on their own stacks. Video runs only through the ltx-2-mlx CLI (`--low-ram` streams LTX-2.5 from SSD, ~15 GB peak) — resident video models do not fit 32 GB. Chat models live on other machines |
+| M2 Pro MacBook | 200 GB/s   | **Generation-only since 2026-12-06** — no chat LLM on disk. omlx serves ASR, TTS and embeddings (no reranker: none helped); image and music generation run on their own stacks. Video runs through the ltx-2-mlx CLI (`--low-ram` streams LTX-2.5 from SSD, ~15 GB peak), served over HTTP by **ltx-serve** (`:11235`) — resident video models do not fit 32 GB. Chat models live on other machines |
 | M5 MacBook Pro | 153.6 GB/s | Chat/VLM via omlx: `mlx-community/Inkling-2-Mini-oQ4e-mtp` (Looped MoE VLM) |
 
 Decode is memory-bandwidth bound, so **the older M2 Pro is faster** for plain
@@ -47,8 +47,11 @@ Five server stacks are wired up, and two of them want the same port:
 | stable-diffusion.cpp | `make sd-start` | `:7860` | Text-to-image (FLUX.2 Klein 4B) — 1.9× slower than mlx-serve; removed from the M2 Pro 2026-12-07 (`make sd-install sd-model-download` restores it) |
 | mlx_lm.server | `make server-start` | `:5001` | Legacy, single-model, testing only |
 
-Video is a CLI, not a stack: **ltx-2-mlx** (`make ltx-generate`, M2 Pro). Its ~15 GB peak sits outside both
-servers' budgets — run it while mlx-serve has no model resident.
+Video is a CLI behind a wrapper, not a server of its own: **ltx-2-mlx** (`make ltx-generate`, M2 Pro), exposed
+as OpenAI `/v1/videos` by **ltx-serve** (`make ltxs-start`, port `:11235`, 2026-12-09). Its ~15 GB peak sits outside
+both servers' budgets — ltx-serve waits for mlx-serve's idle eviction and refuses rather than over-committing, so
+image generation and video are mutually exclusive on this box. The LaunchAgent the homelab gateway calls is managed
+from that repo (`cd macbook/ansible && just ltx-serve`); the make targets here are for ad-hoc runs.
 
 ## Hard rules
 
@@ -89,7 +92,8 @@ servers' budgets — run it while mlx-serve has no model resident.
 8. **Never flip `skip_api_key_verification: true` to reach the admin API.** It is
    the obvious-looking way to script `/admin/api/stats`, and it turns the entire
    admin panel — settings edits, cache clears — into an unauthenticated endpoint,
-   because `server.host` is `0.0.0.0` with `cors_origins: ["*"]`. Admin metrics
+   because omlx listens beyond loopback (the whole tailnet on the M2 Pro) with
+   `cors_origins: ["*"]`. Admin metrics
    need `auth.api_key` set plus a session cookie; the auth-free counter source is
    `~/.omlx/stats.json` via `make omlx-metrics`.
    [docs/serving.md](./docs/serving.md#metrics-prometheus)
