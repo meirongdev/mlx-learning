@@ -56,6 +56,14 @@ live behaviour: edit `~/.omlx/settings.json`, then `make omlx-restart`.**
 (The M2 Pro's `settings.json` uses tier `custom` with a 10 GB ceiling since 2026-12-06,
 so that mlx-serve can have 17 GB of the 27 GB wired limit; it was 30 GB while the box served chat.)
 
+⚠️ **Running a second `omlx serve` with flags writes them back into this file.** An isolated
+test instance (`omlx serve --host 127.0.0.1 --port 8099 --base-path ~/.omlx`, 2026-12-06)
+rewrote `server.host` and `server.port` in `settings.json` — and dropped
+`qwen4_gdn_decode_wide_proj` and added default keys — so the brew service would have come back
+bound to `127.0.0.1:8099`. Back the file up first, and restore it from the backup before
+restarting the real service rather than reusing the rewritten one. A test instance also shares
+`~/.omlx/cache` and `logs/` with the real one, so it reads and writes the same KV cache.
+
 The Makefile targets are thin wrappers: `scripts/omlx.sh` owns all of omlx's
 real logic, while the other three stacks (vllm-mlx, stable-diffusion.cpp,
 `mlx_lm.server`) are plain nohup + PID-file management inside their own
@@ -448,7 +456,16 @@ bundled no `prometheus_client` or OpenTelemetry — `/metrics`, `/v1/metrics`, `
 | Source | Auth | Cadence | Has |
 |--------|------|---------|-----|
 | `GET /admin/api/stats`, `GET /admin/api/activity` | admin session cookie | live | tokens, requests, **memory pressure, queue depth**, all-time averages |
+| `GET /api/status` | the **normal API key** (`Authorization: Bearer`), not the admin cookie | live | **`active_requests` / `waiting_requests`**, loaded models, model memory used vs ceiling, cumulative tokens, `cache_efficiency`, session-average prefill/decode tok/s |
 | `~/.omlx/stats.json` | none | flushed every 300s | raw cumulative tokens/requests/durations, per model |
+
+`/api/status` is the one to script (a statusline, or a "is the box idle?" gate before a
+benchmark). Checked on the M5 Max (omlx 0.8.5) where `auth.api_key` is set; not checked with it
+`null`. Its `avg_*_tps` fields are averages over the server's uptime, mixed with whatever else
+was running — **not** a benchmark number. **On a shared server, poll it until
+`active_requests` is 0 before timing anything**, and afterwards check the log for any request
+that overlapped: a long request is logged only when it *finishes*, so a check made right after
+your run can miss it.
 
 The admin API needs a cookie from `POST /admin/api/login`, which requires
 `auth.api_key` to be set in `~/.omlx/settings.json`. It is currently `null`, so
@@ -511,7 +528,8 @@ and any shorter window mostly reads zero.
 
 - **Latency.** Counters and all-time averages only — no TTFT, no percentiles,
   no per-status-code errors. Those need client-side instrumentation.
-- **Memory pressure and queue depth.** Admin-API only.
+- **Memory pressure.** Admin-API only. (Queue depth — active and waiting requests — and model
+  memory used vs ceiling are on `GET /api/status`, above.)
 - **Speculative-decoding acceptance.** `scheduler.py` computes the acceptance
   rate purely to log it; it never reaches `ServerMetrics`. Rule 3 stands — read
   it off the `vlm_mtp stats:` log line.

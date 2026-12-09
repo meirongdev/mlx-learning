@@ -1,8 +1,9 @@
 # Performance
 
-Everything here is measured on the two machines in this repo, not inherited from
-published guidance. Where the two disagree, the measurement wins — that has
-happened twice (NVFP4 on M5, speculative decoding on MoE).
+Everything here is measured on the machines in this repo (the M2 Pro and the M5, plus
+an M5 Max since 2026-12-05), not inherited from published guidance. Where the two
+disagree, the measurement wins — that has happened twice (NVFP4 on M5, speculative
+decoding on MoE).
 
 Raw reports: [`benchmarks/`](./benchmarks/). Model catalog: [models.md](./models.md).
 
@@ -15,14 +16,16 @@ Almost every result below follows from that one equation.
 | -------------- | --------------- | ----------- | ---------------------- |
 | M2 Pro MBP     | Apple M2 Pro    | 200 GB/s    | Lower                  |
 | M5 MBP 14"     | Apple M5 (base) | 153.6 GB/s  | Higher (neural accels) |
+| M5 Max (128 GB) | Apple M5 Max   | 460 GB/s (`detect_machine.sh` table value, conservative) | Not characterised here |
 
-So the older M2 Pro is **faster** for plain decode. The M5 narrows the gap on
+So the older M2 Pro is **faster than the base M5** for plain decode. The M5 narrows the gap on
 prompt prefill (compute-bound) and on anything touching its neural accelerators.
 Same build, same omlx 0.8.5, Qwen4-35B-A3B 4bit: the M2 Pro decodes **+7.5%** faster
 (54.56 vs 50.75 tok/s), the M5 prefills **~2.4×** faster (~701 vs 296 tok/s at ~4.9k
 tokens, methods differ slightly). The decode lead is far smaller than the 1.30×
 bandwidth ratio, and the prefill gap is why the M2 Pro stopped serving chat models on
 2026-12-06 — see [Qwen4 on both machines](#qwen4-35b-a3b-on-m5-fastest-decode-measured-here-but-only-the-plain-4bit-fits).
+The M5 Max is a different class: 128 GB, so models that cannot load on the other two fit whole.
 
 ### Why A3B MoE instead of a dense 27B
 
@@ -86,6 +89,8 @@ prints it from `mtplx tune`.
 | M2 Pro | gemma-4-26B-A4B (MoE) | omlx `vlm_mtp`, external | — | −12%, different harness (2026-08-01) |
 | M2 Pro | Qwen3.6-35B-A3B (MoE) | MTPLX, model's own MTP heads | **~1.66** | +12.9% vs its own AR, +5.2% vs omlx (2026-08-21) |
 | M5 | Qwen4-35B-A3B oQ4e (MoE) | omlx Lightning MTP, model's own head | **~1.57** | **+27% general, +37% code** (2026-12-05, omlx 0.8.5; 2.0–2.15 tokens/cycle, 67–78% accepted) |
+| M5 Max | Qwen4-35B-A3B bf16 (MoE) | omlx Lightning MTP, model's own head | **~1.6–1.7** (derived, not measured directly) | **+34% general, +41% code** (2026-12-05, omlx 0.8.5; 2.07–2.55 tokens/cycle, 70–79% accepted) |
+| M5 Max | Qwen4-35B-A3B oQ4e (MoE) | omlx Lightning MTP, model's own head | **~1.5 general / ~1.6 code** (derived) | **+20% general, +45% code** at short context (2026-12-06, omlx 0.8.5; 165.7 / 197.8 vs 137.5 / 136.8 tok/s on/off; 1.75–1.95 / 2.00–2.59 tokens/cycle, 65–66% / 78–88% accepted). **No gain at ~99k context, and −26% aggregate at 4 concurrent long-context streams — so MTP is *off* in production on this machine** |
 
 Two effects, don't conflate them: **M5's verify hardware is cheap** (neural
 accelerators — `c` 1.26 vs M2 Pro's 2.04 on the same dense model), and **MoE
@@ -294,7 +299,57 @@ Obsidian were quit (ceiling 14.85 → 20.67 GB), and it still runs at the edge (
 (+27% general, +37% code, effective c ≈ 1.57) but does not make up the quantization's
 cost: the plain 4bit stays faster and 1.5–2 GB smaller. Smoke tests only (text, image, a
 4.9k-token retrieval) — no quality eval, and no time-to-answer figure for a model that
-defaults to `reasoning_effort: high`.
+defaults to `reasoning_effort: high`. That verdict is for the 32 GB M5 — on the 128 GB M5 Max the
+same `oQ4e-mtp` build loads whole and is the served build (next section).
+
+#### Qwen4-35B-A3B on M5 Max: fully resident, about 2× the bf16 build's MTP-on decode
+
+Measured 2026-12-05/06 on the M5 Max (128 GB) / omlx 0.8.5 —
+[`m5max-qwen4-35b-a3b-oq4e-mtp-20261206.md`](./benchmarks/m5max-qwen4-35b-a3b-oq4e-mtp-20261206.md) and
+[`m5max-qwen4-35b-a3b-bf16-20261205.md`](./benchmarks/m5max-qwen4-35b-a3b-bf16-20261205.md).
+Server-reported decode tok/s (excludes TTFT), greedy, 512 tokens, mean of 3 after a discarded
+warm-up. **The prompts differ between the two reports**, so the comparison across builds is of
+magnitude only; the oQ4e-mtp MTP on/off comparison below is same-session.
+
+| Build (M5 Max) | MTP | Prose | Code | Resident |
+|---|---|---:|---:|---|
+| `Qwen/Qwen4-35B-A3B` bf16 (113.6 GB) | off | 62.91 | 63.05 | 66–68 GB, n-gram table forced to SSD |
+| same | on | 84.29 | 88.92 | same |
+| `mlx-community/Qwen4-35B-A3B-oQ4e-mtp` (35.2 GB) | on | **166.94** | **196.03** | **33.2 GB, all resident** |
+
+The oQ4e-mtp build is ×1.98 / ×2.20 the bf16 MTP-on figures. A later same-session MTP-off run
+(137.5 / 136.8 tok/s) splits it: **MTP is worth +20% / +45% at short context**, and the rest —
+63 → ~137 tok/s bare, ×2.2 — is the 4-bit weights plus the n-gram table no longer on SSD (that
+split is unmeasured). MTP was confirmed active from the server log (`Lightning MTP enabled`, per-request
+`MTP[n] … accept=`). Why bf16 needed the SSD mode: resident it wants 119.3 GB against a 115.4 GB
+ceiling; oQ4e-mtp needs ~34 GB, so omlx picks `resident` by itself and `qwen4_ple_ssd_offload`
+is not needed here (it still is on the 32 GB M5).
+
+The official **FP8 build (`Qwen/Qwen4-35B-A3B-FP8`, 60.2 GB) was not run**: omlx 0.8.5 expands FP8
+weights to bf16 at load, so resident size and decode should match bf16 and only disk shrinks (code
+reading, not a measurement). The plain `Qwen4-35B-A3B-4bit` was not run on this machine, so
+`oQ4e-mtp` is shown to be fast here, not best. Smoke-level (n=3, one prompt per cell); quality and
+vision were not measured.
+
+**Clean follow-up, 2026-12-06 19:00 — service offline, private loopback instance, so no other client**
+(details in the report's *Follow-up*). **Cold prefill: 4.6–4.8k tok/s at 4–16k tokens, 4.5k at 63k,
+3.9k at 111k (TTFT 28 s).** A cached ~99k prefix restores in 0.34–0.36 s. Decode at ~99k context is
+112–119 tok/s with MTP on and 113 off. Four concurrent agent-like streams (each ~99k cached +
+~2.5k new tokens, 256 out), aggregate tok/s over three rounds:
+
+| Config | Aggregate tok/s | Per-request decode (mean) | TTFT median / max |
+|---|---|---:|---|
+| MTP on (baseline) | 63.7 / 79.6 / 77.9 | 30.5 | 4.6 s / 8.2 s |
+| **MTP off** | **95.9 / 98.7 / 102.9** | **42.8** | **3.8 s / 5.5 s** |
+| MTP on + 16 GB RAM hot cache | 65.3 / 79.8 / 83.7 | 29.9 | 4.1 s / 6.2 s |
+| MTP on + chunked prefill | 71.3 / 91.7 / 88.8 | 34.8 | 4.0 s / 5.1 s |
+
+The real agent traffic seen on this server (per-request decode median 35.6 tok/s, ~61 tok/s
+aggregate) is the same order — it is what this hardware gives at that concurrency. **MTP is off in
+production** (+35% aggregate, +40% per request; cost: short-prompt single-stream decode ~137 instead
+of ~166–198 tok/s). The RAM hot cache (log-confirmed enabled) changed nothing and chunked prefill's
++14% is inside the round-to-round spread; neither is adopted. Three rounds, synthetic random-word
+prompts, 4-way against a real median of ~2.
 
 **The same build on the M2 Pro** (omlx 0.8.5, 2026-12-06, power state not recorded —
 [`m2pro-qwen4-35b-a3b-20261206.md`](./benchmarks/m2pro-qwen4-35b-a3b-20261206.md)):
