@@ -356,6 +356,10 @@ Diffusion is compute-bound, so these are the numbers the M2 Pro's missing neural
 | | Qwen3-TTS 1.7B CustomVoice 8-bit (omlx) | 1.7–1.9× real time (2.4–2.6× on 188 chars) | 3.0 GB |
 | ASR, 481 s mp3 | Qwen3-ASR 1.7B 8-bit (omlx) | **32.5 s** (14.8× real time), 0.6% error | 2.4 GB |
 | | FireRedASR2-AED (omlx) | 155.3 s, 0.5% error, no punctuation | 4.3 GB |
+| Video, 2 s 768×512 + audio | **LTX-2.5 q8 (ltx-2-mlx `--dfr --low-ram`)** — measured 2026-12-09, below | **216.5 s** | 14.9 GB peak Metal |
+| Video, 5.7 s 768×512 + audio | LTX-2.5 q8 (ltx-2-mlx `--dfr --low-ram`) | **618.0 s** (~107 s per second of video) | 15.1 GB peak Metal |
+| Video, 2 s 768×512 + audio, anime prompt | LTX-2.5 q8 (ltx-2-mlx **`--distilled`**, `LTX2_COMPUTE_DTYPE=float16`) | **119.3 s** (`--dfr`: 203.7 s on the same prompt) | 14.6 GB peak Metal |
+| Video, 5 s 768×512 + audio, anime prompt | LTX-2.5 q8 (ltx-2-mlx `--distilled`, float16) | **239.9 s** (~48 s per second of video) | 14.8 GB peak Metal |
 | Video, 5 s 832×480 | Wan2.2 TI2V-5B q8 (mlx-video) | **~67 min** projected (91.8 s/step × 40); 37.5 GB peak footprint — swaps | — |
 | | LTX-2.5 4-bit (mlx-serve) | refused: needs ~25.6 GB resident, ~29.7 GB free | — |
 | Embedding index, 800-char passages | Qwen3-Embedding-4B DWQ (omlx) | 2.1 docs/s Chinese, 2.4 English | 2.1 GB |
@@ -366,7 +370,17 @@ Diffusion is compute-bound, so these are the numbers the M2 Pro's missing neural
 Removed from the M2 Pro on 2026-12-07, after these runs: the sd.cpp files, the Qwen-Image-2.1 base, FireRedASR2, the 8B
 embedding and every reranker. The rows stay as measurements.
 
-**Video does not fit a 32 GB Mac at usable speed** — the M5 has the same RAM, so this is not fixed by moving it.
+**Video fits only through ltx-2-mlx's `--low-ram` block streaming** — measured 2026-12-09, M2 Pro, ltx-2-mlx 0.18.0
+(`fb838fb`), mlx 0.32.2, AC power ([`m2pro-ltx25-video-20261209.md`](./benchmarks/m2pro-ltx25-video-20261209.md)).
+LTX-2.5 q8 maps the 22B transformer from SSD instead of holding it resident, so the run peaks at ~15 GB of Metal
+memory: 2 s of 768×512 video with audio in 216.5 s, 5.7 s in 618 s — about **107 s of compute per second of video**,
+21–22% under the tool author's own M2 Pro figures. `--distilled` with `LTX2_COMPUTE_DTYPE=float16` is **2.2×
+faster — ~48 s per second of video** (5 s in 239.9 s), same peak; on a 2D anime prompt it kept the style and the
+character over 5 s, with line art slightly less crisp than `--dfr`. One generation tops out near 6 s on 32 GB; longer
+videos are stitched from shots (10 minutes ≈ 18 h of compute with `--dfr`, ≈ 8 h with `--distilled` + float16, one
+take per shot). The ~15 GB peak fits beside omlx's 10 GB
+cap but not beside a model mlx-serve holds resident. Holding a video model resident (mlx-serve's LTX pack, mlx-video's
+Wan2.2) still does not fit at usable speed.
 
 **omlx's `/v1/embeddings` gets slower with bigger batches**: Qwen3-Embedding-4B runs 423 tok/s at one input per request,
 278 at four, 171 at sixteen (padding), and concurrent single-input requests are serialized (no gain at 4 workers).

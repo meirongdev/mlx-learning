@@ -47,7 +47,7 @@ This repo is shared between two 32 GB dev boxes, detected by
 
 | Machine     | Bandwidth  | Role | Default chat model (`MODEL_REPO`) |
 |-------------|------------|------|-----------------------------------|
-| M2 Pro MBP  | 200 GB/s   | **Generation-only since 2026-12-06**: image and music (mlx-serve), ASR, TTS, embeddings (omlx); video does not fit | none — targets that need one stop and ask for `MODEL_REPO=` |
+| M2 Pro MBP  | 200 GB/s   | **Generation-only since 2026-12-06**: image and music (mlx-serve), ASR, TTS, embeddings (omlx); video via the ltx-2-mlx CLI (`make ltx-generate`) | none — targets that need one stop and ask for `MODEL_REPO=` |
 | M5 MBP      | 153.6 GB/s | Chat / VLM | `mlx-community/Inkling-2-Mini-oQ4e-mtp` (oQ4e + DSpark MTP, Looped MoE VLM, 26.4B / 3.4B active) |
 
 `MODEL_REPO` is what `make bench` and `make model-download` act on; the **omlx
@@ -96,10 +96,11 @@ The API slug is the repo name with `/` replaced by `__`. Note that
 [docs/models.md](./docs/models.md).
 
 Four other stacks are wired up: **vllm-mlx** (`make vllm-start`, alternative
-engine, also port 8000), **mlx-serve** (`make mlxserve-start`, image / video /
+engine, also port 8000), **mlx-serve** (`make mlxserve-start`, image and
 music generation on 11234), **stable-diffusion.cpp** (`make sd-start`,
 text-to-image on 7860; not installed on the M2 Pro), and the legacy **mlx_lm.server** (`make server-start`,
-port 5001). Setup and trade-offs for all five: [docs/serving.md](./docs/serving.md).
+port 5001). Setup and trade-offs for all five: [docs/serving.md](./docs/serving.md). Video is a CLI, not a
+server: **ltx-2-mlx** (`make ltx-generate`) runs LTX-2.5 on the M2 Pro by streaming it from SSD.
 
 ### Metrics
 
@@ -170,7 +171,8 @@ make/
   omlx.mk            omlx lifecycle, metrics, + `bench`
   vllm.mk            vllm-mlx lifecycle
   sd.mk              stable-diffusion.cpp lifecycle
-  mlxserve.mk        mlx-serve lifecycle + model pulls (image / video / music)
+  mlxserve.mk        mlx-serve lifecycle + model pulls (image / music)
+  ltx.mk             ltx-2-mlx install, LTX-2.5 weights, text/image-to-video
   legacy.mk          mlx_lm.server lifecycle + `verify`
 docs/                models.md, performance.md, serving.md, benchmarks/
 scripts/

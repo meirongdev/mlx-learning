@@ -60,7 +60,7 @@ there need a download first.
 | `Qwen3-Embedding-8B-4bit-DWQ` | No measurable gain over the 4B on either eval set (every bootstrap interval across zero), 1.8× slower to index, 4096-dim vectors. Removed 2026-12-07. [Eval](./benchmarks/m2pro-generation-stack-20261206.md#6-search-omlx-v1embeddings--v1rerank) |
 | `DeepSeek-V4-Flash` (92.8 GB), `tencent/Hy3` (88.1 GB) | Do not fit 32 GB at any quantization |
 | `ddalcu/LTX-2.5-MLX-Serve-4bit` (video) | mlx-serve refuses it on the M2 Pro: ~25.6 GB resident (staged), ~29.7 GB free needed, 24.9 GB available with omlx stopped. Same RAM on the M5 |
-| `Anes1032/Wan2.2-TI2V-5B-mlx-q8` (video, mlx-video) | Runs, but 91.8 s per denoise step at 832×480×121 → ~67 min per 5 s clip at 40 steps, and a 37.5 GB peak footprint that swaps. `lBroth/FastWan2.2-TI2V-5B-MLX` (DMD, 3 steps) is the untested way out; it needs an mlx-video fork |
+| `Anes1032/Wan2.2-TI2V-5B-mlx-q8` (video, mlx-video) | Runs, but 91.8 s per denoise step at 832×480×121 → ~67 min per 5 s clip at 40 steps, and a 37.5 GB peak footprint that swaps. `lBroth/FastWan2.2-TI2V-5B-MLX` (DMD, 3 steps) is the untested way out; it needs an mlx-video fork. `FastVideo/FastMetal-5B-QAD` is now the maintained form of it ([Video](#video--ltx-2-mlx-cli-not-a-server)) |
 | `OsaurusAI/Qwen-Image-2.1-Turbo-mflux-4bit` | mflux weight naming; mlx-serve fails with `MISSING WEIGHT: modulation.0.weight`. Use `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit` |
 | `ddalcu/Ming-Image-0.2-Design-MLX-Serve-8bit` | 28.8 GB — above the 27 GB GPU wired limit before anything else is loaded |
 
@@ -159,8 +159,29 @@ per image — pull it back if Turbo's 8-step look is ever not enough), and the *
 (`bin/`, `models-sd/`), which ran the same FLUX.2-klein 1.9× slower than mlx-serve. `make sd-install sd-model-download`
 restores them.
 
-**No video model fits.** LTX-2.5 4-bit needs ~25.6 GB resident and Wan2.2 TI2V-5B peaks at a 37.5 GB footprint
-(~67 min per 5 s clip); both were deleted. See the rejected list.
+### Video — ltx-2-mlx (CLI, not a server)
+
+Video runs only through **ltx-2-mlx** (`make ltx-install`, `make ltx-model-download`, `make ltx-generate`), whose
+`--low-ram` streams the transformer from SSD instead of holding it resident. Weights live in `models-ltx/` —
+not `models/`, which omlx scans. Both repos are gated (auto-approved licence on each page; needs a token that may
+read gated repos). Numbers: [performance.md](./performance.md#generation-workloads-on-the-m2-pro).
+
+| Weights (`models-ltx/`) | Disk / peak | Use it for |
+|---|---|---|
+| `dgrauet__ltx-2.5-mlx-q8` + `Lightricks__LTX-2.5-22b-IC-LoRA-Pixel-Spatial-Upscaler` | 69.6 GB + 0.3 GB / ~15 GB Metal | Text- or image-to-video with audio at 768×512, up to ~6 s per generation: `--dfr` (default, most detail) or `--distilled` + `LTX2_COMPUTE_DTYPE=float16` (2.2× faster, held up on 2D anime prompts). Run it while mlx-serve has no model resident |
+
+Holding a video model resident does not fit: mlx-serve's LTX-2.5 pack (~25.6 GB resident) and mlx-video's Wan2.2
+TI2V-5B (37.5 GB footprint, ~67 min per 5 s clip) were both deleted. See the rejected list.
+
+**Smaller or animation-specific models — surveyed 2026-12-09, none installed or measured here.** The numbers are the
+publishers' own; nobody has published M1–M3 timings for them.
+
+| Model | Size | Published speed | Status |
+|---|---|---|---|
+| `FastVideo/FastMetal-1.3B-QAD` (Hao AI Lab, 2026-08: Wan2.1-T2V-1.3B as a 3-step DMD2 student, native MLX, Apache-2.0) | 13.4 GB download, 3.9 GiB peak | 5 s at 480p (81 frames): 110 s on an M4 Max, 45 s in fast mode (diffuses every 2nd frame, RIFE fills the rest); 156 s / 58 s on a 10-core MacBook Air M5 | The candidate to measure next against LTX `--distilled`. No audio, text-to-video only (no image anchor for a character), 480p. Small enough to run beside a model mlx-serve holds resident |
+| `FastVideo/FastMetal-5B-QAD` (Wan2.2-TI2V-5B, same recipe) | 19.5 GB, 9.3 GiB peak at 704×1280 | 151 s on an M4 Max, 47 s fast; 200 s / 91 s on the M5 Air | Untested; the maintained MLX form of the `FastWan2.2-TI2V-5B` idea in the rejected list |
+| `mlx-community/FastFrames-S-bf16-mlx` (Apple, 1.3B, also Wan2.1-based) | ~15 GB, ~11 GB peak | 832×480, 81 frames at 16 fps in 55–61 s on an M3 Max | Skip: Apple ML Research licence (research only, no commercial use); FastMetal-1.3B covers the same size under Apache-2.0 |
+| Index-AniSora V3 (Bilibili, Wan2.1-I2V-14B), AnimeGen T2V / I2V (Wan2.2-A14B) | 14B | — | The anime-specific models are all 14B: Wan2.2's 5B already swaps here, and FastMetal lists its own 14B for 36 GB+ Macs |
 
 ## Endpoint requirements
 

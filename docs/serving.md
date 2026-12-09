@@ -13,6 +13,8 @@ Operational detail for the five server stacks. Speed comparisons are in
 
 omlx and vllm-mlx both bind `:8000` — stop one before starting the other.
 
+Video is not served: it runs through the **ltx-2-mlx** CLI (`make ltx-generate`), [below](#ltx-2-mlx-video-cli).
+
 ## omlx
 
 Endpoints on `:8000`: `/v1/chat/completions`, `/v1/completions`, `/v1/models`,
@@ -373,8 +375,8 @@ What to know before relying on it:
   (`--max-resident-models 1`, `--idle-evict-secs 900`). 17 is set by Qwen-Image-2.1 (15.8 GB
   resident); at 15 it is refused with `needs ~15.76 GB, more than --max-resident-mem`. Keep the
   two ceilings summing to ≤ 27 GB.
-- **Video does not fit.** LTX-2.5 needs ~25.6 GB resident and ~29.7 GB free, which this 32 GB
-  machine cannot provide even with omlx stopped ([models.md](./models.md#generation-models--m2-pro)).
+- **Its video endpoint does not fit.** mlx-serve's LTX-2.5 needs ~25.6 GB resident and ~29.7 GB free, which this
+  32 GB machine cannot provide even with omlx stopped. Video runs through ltx-2-mlx instead ([below](#ltx-2-mlx-video-cli)).
 - **Not a service.** `make mlxserve-start` runs it under `nohup` with `mlx-serve.pid` /
   `mlx-serve.log` at the repo root; it does not come back after a reboot.
 - **It could serve the speech models too, but not the callers.** mlx-serve also runs Qwen3-TTS, Ming-3.0-tts,
@@ -383,6 +385,41 @@ What to know before relying on it:
   mp3, so those models stay on omlx. [Report](./benchmarks/m2pro-omlx-vs-mlxserve-speech-20261207.md)
 - **No neural accelerators on the M2 Pro.** Its `--w8a8` int8 path and the int8 attention
   kernels need an M5-class GPU and stay off here; diffusion runs on the plain GPU path.
+
+## ltx-2-mlx (video CLI)
+
+[dgrauet/ltx-2-mlx](https://github.com/dgrauet/ltx-2-mlx) (MIT; weights under the LTX-2.x Community License) is a
+pure-MLX port of LTX-2.3 / 2.5. It is a CLI, not a server — no port, no API. It is the one video path that fits
+a 32 GB Mac, because `--low-ram` maps the transformer's safetensors and streams it block by block instead of
+holding 20 GB resident. Installed on the M2 Pro on 2026-12-09, pinned by `LTX_REF` in `make/ltx.mk`:
+
+```bash
+make ltx-install                  # clone into vendor/ltx-2-mlx at LTX_REF, uv sync (runtime only)
+make ltx-model-download          # ~70 GB q8 pack + the detailing IC-LoRA into models-ltx/
+make ltx-generate PROMPT="..."     # --dfr, 768x512, 49 frames, --low-ram -> artifacts/ltx/
+```
+
+- **Gated downloads.** `dgrauet/ltx-2.5-mlx-q8` and `Lightricks/LTX-2.5-22b-IC-LoRA-Pixel-Spatial-Upscaler` both
+  need the licence accepted on the model page, and a token that may read gated repos: a fine-grained token with no
+  scopes gets a 403 even after accepting. An `HF_TOKEN` in the environment overrides `hf auth login`, so a stale
+  one gives a 401 however fresh the login is.
+- **Weights in `models-ltx/`, not `models/`.** omlx scans `models/` and would try to classify the pack.
+- **Memory.** A run peaks at ~15 GB of Metal memory, outside both servers' budgets: it fits beside omlx's 10 GB cap,
+  not beside a model mlx-serve holds resident (Qwen-Image-2.1 is 15.8 GB). Start it once mlx-serve has evicted
+  (900 s idle) or after `make mlxserve-stop`.
+- **Length.** One generation tops out near 6 s on 32 GB (`-f` up to ~145 frames at 24 fps); `extend` re-decodes
+  the whole clip every time and drifts, so longer videos are stitched from shots. Short prompts drift between
+  lengths too — `ltx-2-mlx enhance` rewrites a prompt with the Gemma text tower.
+- **Faster mode.** `LTX2_COMPUTE_DTYPE=float16 make ltx-generate LTX_MODE_ARGS=--distilled` is 2.2× faster than
+  the `--dfr` default (~48 s of compute per second of video against ~107) at the same ~15 GB peak, with slightly
+  less crisp detail; it held up on 2D anime-style prompts. `--one-stage` and `--two-stage` have not been measured
+  here ([performance.md](./performance.md#generation-workloads-on-the-m2-pro)).
+- **Animation with a recurring character.** Draw the character sheet first (Qwen-Image-2.1 on mlx-serve), then
+  anchor each shot on it: `LTX_MODE_ARGS="--distilled --image sheet.png 0 1.0"`. A start and an end `--image`
+  (`0` and `last`) interpolate between two key poses. Not measured here: the author puts an anchor at ~7 s extra on
+  `--dfr`. Run the images first and let mlx-serve evict before the video, because the two ~15 GB peaks do not fit
+  together. Smaller text-to-video models, all untested here, are listed in
+  [models.md](./models.md#video--ltx-2-mlx-cli-not-a-server).
 
 ## mlx_lm.server (legacy)
 

@@ -10,7 +10,7 @@
 # Memory: on the M2 Pro omlx is capped at 10 GB (~/.omlx/settings.json), and this
 # server plans within MLXS_GPU_CEILING_GIB (17) of the 27 GB wired limit, one model
 # at a time — 17 because Qwen-Image-2.1 needs 15.8 GB. Keep the two summing to <= 27.
-# LTX video does not fit a 32 GB Mac at all (docs/serving.md#mlx-serve-image-video-music).
+# Its LTX video packs do not fit a 32 GB Mac (they stay resident); video runs through make/ltx.mk.
 
 .PHONY: mlxserve-install mlxserve-pull mlxserve-start mlxserve-stop mlxserve-status mlxserve-logs
 

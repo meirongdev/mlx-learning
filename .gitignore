@@ -88,6 +88,10 @@ sd-server.log
 mlx-serve.pid
 mlx-serve.log
 
+# ltx-2-mlx (make ltx-install / ltx-model-download)
+vendor/
+models-ltx/
+
 # mtplx CLI artifacts (tune/bench raw logs)
 outputs/
 
