@@ -47,6 +47,29 @@ How the refresh was done, and what to repeat next time:
 - **Rollback:** `~/.omlx/swap-20261209/old` still holds the 12-06 directory, patched tokenizer included.
   It shares unchanged shards with the live copy on disk. Delete it once the refresh has proven out.
 
+### Default reasoning effort — `xhigh` since 2026-12-09
+
+Qwen4 takes `reasoning_effort` ∈ `xhigh` / `high` / `low` / `off`; with nothing set its own default is `high`
+(`THINKING_MAPPING` in the model's `encoding_qwen4.py`). `~/.omlx/model_settings.json` now has, for
+`Qwen__Qwen4-35B-A3B`, `"chat_template_kwargs": {"reasoning_effort": "xhigh"}`, so a request that names no
+effort gets `xhigh`. Read at startup: needs `make omlx-restart`. Rollback: delete that key, or restore
+`~/.omlx/model_settings.json.bak-20261209`.
+
+- **It is a default, not a lock.** A request's `reasoning_effort` (or `chat_template_kwargs.reasoning_effort`)
+  overrides it; `forced_ct_kwargs` is not set. Checked on the live server by prompt size — the template prepends
+  `Reasoning effort is set to <level>.`, and a one-line prompt renders as **26 tokens with no effort and with
+  `xhigh`, 25 with `high` or `low`**. Asking the model to quote that sentence does not work (it reports none, even
+  at an explicit `xhigh`), so use the token count.
+- **Turning thinking off still works.** `enable_thinking: false`, `reasoning_effort: off` / `none` and
+  `thinking_budget: 0` each answered `17*23` in 3–4 tokens. The encoder rejects `enable_thinking=false` together
+  with `xhigh`; omlx 0.8.5 then **retries without the effort and logs it at debug level only**, so no error and
+  no trace in the normal log.
+- **The cost is not measured.** Reasoning tokens count as completion tokens, so a higher effort lengthens
+  time-to-answer (on Inkling the default effort was a poor deal, see [models-m5.md](./models-m5.md)). On one easy
+  counting problem (n = 4 each, temperature 1.0) median completion tokens were 287 (no effort set), 250 (`high`),
+  270 (`xhigh`), 153 (`low`), with `high` and `xhigh` overlapping (203–272 vs 217–335) — no measurable
+  difference, and nothing here says whether `xhigh` answers hard tasks better. No quality eval.
+
 ### Tried and rejected — do not retry blind
 
 | Candidate | Why not |
