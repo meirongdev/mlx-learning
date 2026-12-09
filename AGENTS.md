@@ -10,7 +10,8 @@ lives in `docs/` and `README.md`, to be read on demand.
 
 | Need | Read |
 |------|------|
-| What's on disk, model slugs, naming, per-endpoint requirements | [docs/models.md](./docs/models.md) |
+| Model slugs, naming, per-endpoint requirements | [docs/models.md](./docs/models.md) |
+| What's on disk and what was rejected, **per machine** | [M2 Pro](./docs/models-m2pro.md) · [M5](./docs/models-m5.md) · [M5 Max](./docs/models-m5max.md) |
 | Benchmark numbers, break-even tables, quantization findings, what's been tried | [docs/performance.md](./docs/performance.md) |
 | Server setup, omlx config, MTP mechanics, memory tuning, metrics/Prometheus, assistant configs | [docs/serving.md](./docs/serving.md) |
 | Per-run benchmark reports, and how to run one | [docs/benchmarks/](./docs/benchmarks/) |
@@ -104,6 +105,9 @@ servers' budgets — run it while mlx-serve has no model resident.
 - `src/` layout; new CLIs go in `[project.scripts]`, not as top-level scripts.
 - New Makefile targets go in the matching `make/*.mk` and carry a `## comment`
   so `make help` picks them up. New stacks get their own `.mk` and a `##@ Section`.
+- Model catalogs are **one file per machine** (`docs/models-<machine>.md`). Record what you
+  install, reject or measure in your own machine's file only, so the three never conflict on
+  merge; `docs/models.md` holds only what is true everywhere.
 - Model directory naming `models/<repo-with-/-replaced-by-__>` — preserve it so
   multiple models coexist ([docs/models.md](./docs/models.md#naming)).
 - PID/log files and tool artifacts live at repo root and are gitignored.

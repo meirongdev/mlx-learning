@@ -174,7 +174,7 @@ make/
   mlxserve.mk        mlx-serve lifecycle + model pulls (image / music)
   ltx.mk             ltx-2-mlx install, LTX-2.5 weights, text/image-to-video
   legacy.mk          mlx_lm.server lifecycle + `verify`
-docs/                models.md, performance.md, serving.md, benchmarks/
+docs/                models.md (+ models-m2pro / m5 / m5max.md), performance.md, serving.md, benchmarks/
 scripts/
   bootstrap.sh       idempotent one-click setup (make quickstart)
   omlx.sh            brew-aware omlx lifecycle — all the real logic lives here

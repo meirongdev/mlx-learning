@@ -118,6 +118,6 @@ cut into shots and stitched.
 - `LTX2_SOL_TAU` (block-sparse stage-2 attention; the author reports 12–22% on an M1 Max) and resolutions below
   768×512.
 - Smaller models. FastMetal-1.3B-QAD is the next one to compare against `--distilled`; the candidates are listed in
-  [models.md](../models.md#video--ltx-2-mlx-cli-not-a-server).
+  [models-m2pro.md](../models-m2pro.md#video--ltx-2-mlx-cli-not-a-server).
 - I2V (`--image`), longer prompts, other resolutions, and anything past 145 frames.
 - Whether mlx-serve or omlx loading a model mid-run pushes this into heavy swap.

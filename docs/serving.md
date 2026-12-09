@@ -427,7 +427,7 @@ make ltx-generate PROMPT="..."     # --dfr, 768x512, 49 frames, --low-ram -> art
   (`0` and `last`) interpolate between two key poses. Not measured here: the author puts an anchor at ~7 s extra on
   `--dfr`. Run the images first and let mlx-serve evict before the video, because the two ~15 GB peaks do not fit
   together. Smaller text-to-video models, all untested here, are listed in
-  [models.md](./models.md#video--ltx-2-mlx-cli-not-a-server).
+  [models-m2pro.md](./models-m2pro.md#video--ltx-2-mlx-cli-not-a-server).
 
 ## mlx_lm.server (legacy)
 

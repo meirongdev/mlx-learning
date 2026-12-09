@@ -35,7 +35,7 @@ mlxserve-install: ## Install mlx-serve from its Homebrew tap (prebuilt binary)
 
 mlxserve-pull: ## Download MLXS_REPO=org/repo into the mlx-serve model store
 	@bash scripts/detect_machine.sh
-	@if [ -z "$(strip $(MLXS_REPO))" ]; then echo "Pass MLXS_REPO=org/repo (catalog: docs/models.md#generation-models--m2-pro)"; exit 1; fi
+	@if [ -z "$(strip $(MLXS_REPO))" ]; then echo "Pass MLXS_REPO=org/repo (catalog: docs/models-m2pro.md#generation-models)"; exit 1; fi
 	$(MLXS_BIN) pull "$(MLXS_REPO)"
 
 mlxserve-start: ## Start mlx-serve on MLXS_HOST:MLXS_PORT, models loaded on demand
