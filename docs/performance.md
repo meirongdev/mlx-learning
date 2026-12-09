@@ -90,7 +90,8 @@ prints it from `mtplx tune`.
 | M2 Pro | Qwen3.6-35B-A3B (MoE) | MTPLX, model's own MTP heads | **~1.66** | +12.9% vs its own AR, +5.2% vs omlx (2026-08-21) |
 | M5 | Qwen4-35B-A3B oQ4e (MoE) | omlx Lightning MTP, model's own head | **~1.57** | **+27% general, +37% code** (2026-12-05, omlx 0.8.5; 2.0–2.15 tokens/cycle, 67–78% accepted) |
 | M5 Max | Qwen4-35B-A3B bf16 (MoE) | omlx Lightning MTP, model's own head | **~1.6–1.7** (derived, not measured directly) | **+34% general, +41% code** (2026-12-05, omlx 0.8.5; 2.07–2.55 tokens/cycle, 70–79% accepted) |
-| M5 Max | Qwen4-35B-A3B oQ4e (MoE) | omlx Lightning MTP, model's own head | **~1.5 general / ~1.6 code** (derived) | **+20% general, +45% code** at short context (2026-12-06, omlx 0.8.5; 165.7 / 197.8 vs 137.5 / 136.8 tok/s on/off; 1.75–1.95 / 2.00–2.59 tokens/cycle, 65–66% / 78–88% accepted). **No gain at ~99k context, and −26% aggregate at 4 concurrent long-context streams — so MTP is *off* in production on this machine** |
+| M5 Max | Qwen4-35B-A3B oQ4e (MoE), 12-04 MTP head | omlx Lightning MTP, model's own head | **~1.5 general / ~1.6 code** (derived) | **+20% general, +45% code** at short context (2026-12-06, omlx 0.8.5; 165.7 / 197.8 vs 137.5 / 136.8 tok/s on/off; 1.75–1.95 / 2.00–2.59 tokens/cycle, 65–66% / 78–88% accepted). **No gain at ~99k context, and −26% aggregate at 4 concurrent long-context streams — so MTP is *off* in production on this machine** |
+| M5 Max | Qwen4-35B-A3B oQ4e (MoE), **12-07 MTP head** | omlx Lightning MTP, model's own head | **~1.76 general / ~1.83 code** (derived) | **+46% general, +44% code** vs MTP off, single stream, short prompt (2026-12-09, omlx 0.8.5, same-session A/B; 204.4 / 201.3 vs 139.6 / 139.5 tok/s on/off; 2.57 / 2.64 tokens/cycle, 79% / 80% accepted). **+8.3% / +7.1% over the 12-04 head** in the same A/B (+35% / +35% vs off, `c` ~1.73 / ~1.58). Concurrent long-context load **not re-measured** — MTP stays off in production |
 
 Two effects, don't conflate them: **M5's verify hardware is cheap** (neural
 accelerators — `c` 1.26 vs M2 Pro's 2.04 on the same dense model), and **MoE
@@ -318,7 +319,7 @@ magnitude only; the oQ4e-mtp MTP on/off comparison below is same-session.
 | `mlx-community/Qwen4-35B-A3B-oQ4e-mtp` (35.2 GB) | on | **166.94** | **196.03** | **33.2 GB, all resident** |
 
 The oQ4e-mtp build is ×1.98 / ×2.20 the bf16 MTP-on figures. A later same-session MTP-off run
-(137.5 / 136.8 tok/s) splits it: **MTP is worth +20% / +45% at short context**, and the rest —
+(137.5 / 136.8 tok/s) splits it: **MTP is worth +20% / +45% at short context** (with the 12-04 head; the 12-07 head is measured below), and the rest —
 63 → ~137 tok/s bare, ×2.2 — is the 4-bit weights plus the n-gram table no longer on SSD (that
 split is unmeasured). MTP was confirmed active from the server log (`Lightning MTP enabled`, per-request
 `MTP[n] … accept=`). Why bf16 needed the SSD mode: resident it wants 119.3 GB against a 115.4 GB
@@ -350,6 +351,23 @@ production** (+35% aggregate, +40% per request; cost: short-prompt single-stream
 of ~166–198 tok/s). The RAM hot cache (log-confirmed enabled) changed nothing and chunked prefill's
 +14% is inside the round-to-round spread; neither is adopted. Three rounds, synthetic random-word
 prompts, 4-way against a real median of ~2.
+
+**New MTP head, 2026-12-09 — same-session A/B**
+([`m5max-qwen4-35b-a3b-mtp-head-20261209.md`](./benchmarks/m5max-qwen4-35b-a3b-mtp-head-20261209.md)).
+Qwen replaced the MTP head on 2026-12-07 (76 `mtp.*` tensors, backbone byte-identical); the served build was
+refreshed from repo revision `1818a053` to `b2ba2a33`. Same machine and omlx 0.8.5, one isolated loopback instance
+per arm (fresh cache), greedy, 512 tokens, `mtpbench.py`'s two prompts, 3 timed runs × 2 instances after a discarded
+warm-up, runs that overlapped a production request excluded:
+
+| Arm | general | code | tokens/cycle | accepted |
+|---|---:|---:|---|---|
+| MTP off | 139.62 | 139.53 | — | — |
+| old head (12-04) | 188.66 (+35%) | 187.91 (+35%) | 2.34 / 2.12 | 71.5% / 76.7% |
+| **new head (12-07)** | **204.38 (+46%)** | **201.34 (+44%)** | 2.57 / 2.64 | 79.0% / 80.1% |
+
+New over old: **+8.3% general, +7.1% code**, and the greedy output text is identical in every arm. This is a lone
+short-prompt request only — **the 4-stream ~99k-context case above was not re-run with the new head**, so
+`mtp_enabled` stays `false` in production and the −26% result is not superseded.
 
 **The same build on the M2 Pro** (omlx 0.8.5, 2026-12-06, power state not recorded —
 [`m2pro-qwen4-35b-a3b-20261206.md`](./benchmarks/m2pro-qwen4-35b-a3b-20261206.md)):
