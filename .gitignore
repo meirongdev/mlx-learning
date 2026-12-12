@@ -92,6 +92,10 @@ mlx-serve.log
 vendor/
 models-ltx/
 
+# Unlimited-SVG (image -> SVG CLI). Kept out of models/, which omlx scans: served by omlx it
+# would run at the default 1024 px tiled view instead of the 2048 px view it was trained on.
+models-svg/
+
 # ltx-serve ad-hoc runs (make ltxs-start). The service the gateway uses is a LaunchAgent
 # managed from the homelab repo and logs under ~/.local/var/log/.
 ltx-serve.pid

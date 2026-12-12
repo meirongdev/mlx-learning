@@ -77,7 +77,8 @@ warn_unused_configs = true
 # models/kamilobad__GLM-ASR-Nano-2512-8bit carries modeling_glmasr.py and
 # inference.py — which produced 50 strict-mode errors in vendored code.
 # vendor/ holds third-party checkouts (ltx-2-mlx), also gitignored.
-exclude = '^(models|models-sd|models_cache|bin|vendor)/'
+# models-svg/ holds Unlimited-SVG and the repo's own infer_mlx.py + sam_chunked_attention.py.
+exclude = '^(models|models-sd|models-svg|models_cache|bin|vendor)/'
 
 [tool.pytest.ini_options]
 minversion = "6.0"

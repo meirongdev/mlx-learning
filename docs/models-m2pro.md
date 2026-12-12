@@ -1,7 +1,7 @@
 # Models — M2 Pro
 
 What is installed on the **M2 Pro MacBook** (32 GB, 200 GB/s), and what was tried and
-rejected on it. Checked 2026-12-07. Naming, the per-endpoint rules and the other machines'
+rejected on it. Checked 2026-12-12. Naming, the per-endpoint rules and the other machines'
 catalogs are in [models.md](./models.md); speed numbers are in [performance.md](./performance.md).
 
 The M2 Pro holds **no chat model** since 2026-12-06 (generation-only — see
@@ -161,3 +161,34 @@ publishers' own; nobody has published M1–M3 timings for them.
 | `FastVideo/FastMetal-5B-QAD` (Wan2.2-TI2V-5B, same recipe) | 19.5 GB, 9.3 GiB peak at 704×1280 | 151 s on an M4 Max, 47 s fast; 200 s / 91 s on the M5 Air | Untested; the maintained MLX form of the `FastWan2.2-TI2V-5B` idea in the rejected list |
 | `mlx-community/FastFrames-S-bf16-mlx` (Apple, 1.3B, also Wan2.1-based) | ~15 GB, ~11 GB peak | 832×480, 81 frames at 16 fps in 55–61 s on an M3 Max | Skip: Apple ML Research licence (research only, no commercial use); FastMetal-1.3B covers the same size under Apache-2.0 |
 | Index-AniSora V3 (Bilibili, Wan2.1-I2V-14B), AnimeGen T2V / I2V (Wan2.2-A14B) | 14B | — | The anime-specific models are all 14B: Wan2.2's 5B already swaps here, and FastMetal lists its own 14B for 36 GB+ Macs |
+
+### Image → SVG — Unlimited-SVG (CLI, not a server)
+
+Added 2026-12-12. It redraws an image as structured, editable SVG: shapes, gradients, and labels as `<text>`.
+Image in, SVG code out. It is **not** text-to-SVG. Numbers:
+[performance.md](./performance.md#generation-workloads-on-the-m2-pro) ·
+[report](./benchmarks/m2pro-unlimited-svg-20261212.md).
+
+| Weights (`models-svg/`) | Disk / peak | Use it for |
+|---|---|---|
+| `dennny123__Unlimited-SVG-mlx-8bit` (rev `943c534e`; 8-bit MLX of `baidu/Unlimited-SVG`, DeepSeek-OCR architecture, 3.3B total / ~0.5B active) | 3.9 GB / 5.3 GB MLX peak | Diagrams, charts, logos, UI: near-exact in ~10 s, with editable labels. Photos: ~100 s for a 13k-token trace, use `--temperature 0.6`; **small CJK text comes back as made-up glyphs** |
+
+```bash
+M=models-svg/dennny123__Unlimited-SVG-mlx-8bit
+uv run --no-project --python 3.12 --with mlx-vlm==0.8.1 --with pillow \
+  python $M/infer_mlx.py input.png --model $M --out output.svg --temperature 0   # 0.5–0.8 for photos
+```
+
+- **Keep it out of `models/`.** omlx scans that directory at startup. Its bundled mlx-vlm 0.8.1 can load this
+  checkpoint, but only at the default 1024 px tiled view, and the chat API cannot pass the 2048 px single view the
+  model was trained on.
+- **Isolated runtime:** it needs mlx-vlm 0.8.1, and the project venv pins 0.6.3. `uv run --no-project --with` keeps
+  that out of `uv.lock`. `infer_mlx.py` and `sam_chunked_attention.py` come from the model repo (read 2026-12-12).
+  The second one keeps the 2048 px SAM encoder from building a >6 GB attention bias per layer.
+- **The output canvas is the padded square,** 1024×1024 for the 2048 view. Crop the `viewBox` to the input's aspect
+  ratio to drop the gray pad.
+- **Memory:** ~5.3 GB, outside both the omlx and mlx-serve budgets (8 + 19 = 27 GB). Like video, run it while
+  mlx-serve holds no image model.
+- The same quantization also exists as `Xylolabs/Unlimited-SVG-MLX-8bit`, which publishes an accuracy table against
+  bf16 (8-bit: KL 0.005, top-1 96.3%, 8/8 valid SVGs; 4-bit: top-1 92.8%). dennny123's build was picked for its
+  chunked-attention script and its published peak memory.

@@ -49,7 +49,7 @@ This repo is shared between two 32 GB dev boxes, detected by
 
 | Machine     | Bandwidth  | Role | Default chat model (`MODEL_REPO`) |
 |-------------|------------|------|-----------------------------------|
-| M2 Pro MBP  | 200 GB/s   | **Generation-only since 2026-12-06**: image and music (mlx-serve), ASR, TTS, embeddings (omlx); video via the ltx-2-mlx CLI (`make ltx-generate`) | none — targets that need one stop and ask for `MODEL_REPO=` |
+| M2 Pro MBP  | 200 GB/s   | **Generation-only since 2026-12-06**: image and music (mlx-serve), ASR, TTS, embeddings (omlx); video via the ltx-2-mlx CLI (`make ltx-generate`); image → SVG via the Unlimited-SVG CLI ([docs/models-m2pro.md](./docs/models-m2pro.md#image--svg--unlimited-svg-cli-not-a-server)) | none — targets that need one stop and ask for `MODEL_REPO=` |
 | M5 MBP      | 153.6 GB/s | Chat / VLM | `mlx-community/Inkling-2-Mini-oQ4e-mtp` (oQ4e + DSpark MTP, Looped MoE VLM, 26.4B / 3.4B active) |
 
 `MODEL_REPO` is what `make bench` and `make model-download` act on; the **omlx
@@ -102,7 +102,8 @@ engine, also port 8000), **mlx-serve** (`make mlxserve-start`, image and
 music generation on 11234), **stable-diffusion.cpp** (`make sd-start`,
 text-to-image on 7860; not installed on the M2 Pro), and the legacy **mlx_lm.server** (`make server-start`,
 port 5001). Setup and trade-offs for all five: [docs/serving.md](./docs/serving.md). Video is a CLI, not a
-server: **ltx-2-mlx** (`make ltx-generate`) runs LTX-2.5 on the M2 Pro by streaming it from SSD.
+server: **ltx-2-mlx** (`make ltx-generate`) runs LTX-2.5 on the M2 Pro by streaming it from SSD, and
+image → SVG is Baidu's **Unlimited-SVG** through mlx-vlm 0.8.1, also a CLI.
 
 ### Metrics
 

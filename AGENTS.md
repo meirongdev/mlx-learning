@@ -29,7 +29,7 @@ it is empty and the model targets refuse to run without an explicit one.
 
 | Machine        | Bandwidth  | Role |
 | -------------- | ---------- | ---- |
-| M2 Pro MacBook | 200 GB/s   | **Generation-only since 2026-12-06** — no chat LLM on disk. omlx serves ASR, TTS and embeddings (no reranker: none helped); image and music generation run on their own stacks. Video runs through the ltx-2-mlx CLI (`--low-ram` streams LTX-2.5 from SSD, ~15 GB peak), served over HTTP by **ltx-serve** (`:11235`) — resident video models do not fit 32 GB. Chat models live on other machines |
+| M2 Pro MacBook | 200 GB/s   | **Generation-only since 2026-12-06** — no chat LLM on disk. omlx serves ASR, TTS and embeddings (no reranker: none helped); image and music generation run on their own stacks. Image → SVG is the Unlimited-SVG CLI, its weights in `models-svg/` because omlx scans `models/` and would serve it at the wrong image size. Video runs through the ltx-2-mlx CLI (`--low-ram` streams LTX-2.5 from SSD, ~15 GB peak), served over HTTP by **ltx-serve** (`:11235`) — resident video models do not fit 32 GB. Chat models live on other machines |
 | M5 MacBook Pro | 153.6 GB/s | Chat/VLM via omlx: `mlx-community/Inkling-2-Mini-oQ4e-mtp` (Looped MoE VLM) |
 
 Decode is memory-bandwidth bound, so **the older M2 Pro is faster** for plain

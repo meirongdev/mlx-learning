@@ -435,6 +435,8 @@ Diffusion is compute-bound, so these are the numbers the M2 Pro's missing neural
 | Video, 5 s 768×512 + audio, anime prompt | LTX-2.5 q8 (ltx-2-mlx `--distilled`, float16) | **239.9 s** (~48 s per second of video) | 14.8 GB peak Metal |
 | Video, 5 s 832×480 | Wan2.2 TI2V-5B q8 (mlx-video) | **~67 min** projected (91.8 s/step × 40); 37.5 GB peak footprint — swaps | — |
 | | LTX-2.5 4-bit (mlx-serve) | refused: needs ~25.6 GB resident, ~29.7 GB free | — |
+| Image → SVG, diagram (1k tokens out) | **Unlimited-SVG 8-bit** (mlx-vlm 0.8.1 CLI) — measured 2026-12-12, below | **10.0 s** wall, 197 tok/s | 5.3 GB peak |
+| Image → SVG, photo (13k tokens out) | Unlimited-SVG 8-bit (mlx-vlm 0.8.1 CLI) | **101.4 s** wall, 137 tok/s mean | 5.3 GB peak |
 | Embedding index, 800-char passages | Qwen3-Embedding-4B DWQ (omlx) | 2.1 docs/s Chinese, 2.4 English | 2.1 GB |
 | | Qwen3-Embedding-8B DWQ (omlx) | 1.2 / 1.3 docs/s — and no measurable quality gain | 4.0 GB |
 | Rerank top 20 | Qwen3-Reranker-0.6B / bge-v2-m3 / jina-v3.5 (omlx) | 0.8–1.7 s per query | 0.3–2.1 GB |
@@ -442,6 +444,12 @@ Diffusion is compute-bound, so these are the numbers the M2 Pro's missing neural
 
 Removed from the M2 Pro on 2026-12-07, after these runs: the sd.cpp files, the Qwen-Image-2.1 base, FireRedASR2, the 8B
 embedding and every reranker. The rows stay as measurements.
+
+**Image → SVG runs as a CLI at ~5.3 GB peak:** measured 2026-12-12, M2 Pro, mlx-vlm 0.8.1 / mlx 0.32.5, AC power
+([`m2pro-unlimited-svg-20261212.md`](./benchmarks/m2pro-unlimited-svg-20261212.md)). Unlimited-SVG is a 3.3B-total /
+~0.5B-active MoE, so decode is fast: 197 tok/s at the start, slowing to a 137 tok/s mean over a 13k-token SVG. The
+cost of an image is its SVG's length. A flowchart comes back near-exact in 10 s, with editable `<text>` labels. A
+detailed photo takes ~100 s, and its small Chinese text comes back as made-up glyphs.
 
 **Video fits only through ltx-2-mlx's `--low-ram` block streaming** — measured 2026-12-09, M2 Pro, ltx-2-mlx 0.18.0
 (`fb838fb`), mlx 0.32.2, AC power ([`m2pro-ltx25-video-20261209.md`](./benchmarks/m2pro-ltx25-video-20261209.md)).
