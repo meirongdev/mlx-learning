@@ -4,8 +4,8 @@
 # because `--low-ram` streams the 22B transformer from SSD block by block instead of holding it
 # resident (mlx-serve's LTX pack needs ~25.6 GB resident and is refused here).
 #
-# Memory: a run peaks around 15 GB of Metal memory on its own, outside omlx's 10 GB and mlx-serve's
-# 17 GB budgets. Run it while mlx-serve has no model resident (it evicts after 900 s idle), or stop it.
+# Memory: a run peaks around 15 GB of Metal memory on its own, outside omlx's 8 GB and mlx-serve's
+# 19 GB budgets. Run it while mlx-serve has no model resident (it evicts after 900 s idle), or stop it.
 #
 # Weights live in models-ltx/, not models/: omlx scans models/ and would try to classify the pack.
 # Both repos are gated (auto-approved): accept the licence on each model page once, and use a token that

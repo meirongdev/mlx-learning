@@ -451,7 +451,7 @@ memory: 2 s of 768×512 video with audio in 216.5 s, 5.7 s in 618 s — about **
 faster — ~48 s per second of video** (5 s in 239.9 s), same peak; on a 2D anime prompt it kept the style and the
 character over 5 s, with line art slightly less crisp than `--dfr`. One generation tops out near 6 s on 32 GB; longer
 videos are stitched from shots (10 minutes ≈ 18 h of compute with `--dfr`, ≈ 8 h with `--distilled` + float16, one
-take per shot). The ~15 GB peak fits beside omlx's 10 GB
+take per shot). The ~15 GB peak fits beside omlx's 8 GB
 cap but not beside a model mlx-serve holds resident. Holding a video model resident (mlx-serve's LTX pack, mlx-video's
 Wan2.2) still does not fit at usable speed.
 

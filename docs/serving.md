@@ -8,7 +8,7 @@ Operational detail for the five server stacks. Speed comparisons are in
 | omlx                 | `make omlx-start`   | `http://127.0.0.1:8000/v1`                    | **Default.** All model classes: chat, VLM, embeddings, rerank, audio |
 | vllm-mlx             | `make vllm-start`   | `http://127.0.0.1:8000/v1`                    | Alternative engine; at parity with omlx since 0.5.4rc1 |
 | stable-diffusion.cpp | `make sd-start`     | `http://127.0.0.1:7860/v1/images/generations` | Text-to-image (FLUX.2 Klein 4B). Not installed on the M2 Pro since 2026-12-07 |
-| mlx-serve            | `make mlxserve-start` | `http://127.0.0.1:11234/v1`                 | Image, video and music generation (M2 Pro) — [below](#mlx-serve-image-video-music) |
+| mlx-serve            | `make mlxserve-start` | `http://127.0.0.1:11234/v1`                 | Image and music generation (M2 Pro; LaunchAgent, key required) — [below](#mlx-serve-image-video-music) |
 | mlx_lm.server        | `make server-start` | `http://127.0.0.1:5001/v1`                    | Legacy, single-model, testing only |
 | ltx-serve            | `make ltxs-start`   | `http://127.0.0.1:11235/v1/videos`            | Text-to-video (LTX-2.5) over HTTP — the CLI behind an API, [below](#ltx-serve-video-over-http-11235) |
 
@@ -54,8 +54,8 @@ That mistake put a wrong "the TTLs are not in force" note in
 `make/omlx.mk`'s `OMLX_EXTRA_ARGS` documents the intended configuration but only
 applies to the nohup source-install fallback (`OMLX_FORCE_NOHUP=1`). **To change
 live behaviour: edit `~/.omlx/settings.json`, then `make omlx-restart`.**
-(The M2 Pro's `settings.json` uses tier `custom` with a 10 GB ceiling since 2026-12-06,
-so that mlx-serve can have 17 GB of the 27 GB wired limit; it was 30 GB while the box served chat.)
+(The M2 Pro's `settings.json` uses tier `custom` with an 8 GB ceiling since 2026-12-09 — 10 GB from 2026-12-06 —
+so that mlx-serve can have 19 GB of the 27 GB wired limit; it was 30 GB while the box served chat.)
 
 ⚠️ **Running a second `omlx serve` with flags writes them back into this file.** An isolated
 test instance (`omlx serve --host 127.0.0.1 --port 8099 --base-path ~/.omlx`, 2026-12-06)
@@ -360,7 +360,7 @@ encoder rather than CLIP/T5. The distilled model requires `--cfg-scale 1.0
 | Server | How it listens | LAN | Tailnet | Local |
 |---|---|---|---|---|
 | omlx `:8000` | `server.host` in `~/.omlx/settings.json` = `<tailscale-ip>,127.0.0.1` | refused | ✅ | ✅ |
-| mlx-serve `:11234` | `127.0.0.1` only, plus `make mlxserve-tailnet` (Tailscale Serve TCP forward) | refused | ✅ | ✅ |
+| mlx-serve `:11234` | `127.0.0.1` only, plus `make mlxserve-tailnet` (Tailscale Serve TCP forward); API key required everywhere | refused | ✅ | ✅ |
 
 - **Why binding the Tailscale address is enough for omlx**: macOS runs the strong host model here
   (`sysctl net.inet.ip.check_interface` = 1), so a LAN packet addressed to the Tailscale IP is dropped.
@@ -368,7 +368,8 @@ encoder rather than CLIP/T5. The distilled model requires `--cfg-scale 1.0
   never retries, which would leave the tailnet without omlx after a reboot. Listed first, a missing address makes
   startup fail and the LaunchAgent (`KeepAlive`) retries until Tailscale is up.
 - **mlx-serve cannot do the same**: `--host` takes one address, so it stays on loopback and Tailscale forwards
-  to it. Forwarded requests arrive from `127.0.0.1` — fine for mlx-serve, which has no key; do not use the same
+  to it. Forwarded requests arrive from `127.0.0.1`, which is why mlx-serve runs with `--api-key-strict`: without
+  it the key is waived for loopback, and through the forward that means the whole tailnet. Do not use the same
   forward for omlx, whose auth checks trust loopback binds.
 - `make mlxserve-status` reports whether the forward is on; `make mlxserve-tailnet-off` removes it.
 
@@ -381,8 +382,8 @@ Homebrew tap (a third-party tap: brew may ask you to `brew trust ddalcu/mlx-serv
 ```bash
 make mlxserve-install                                   # brew tap + install (prebuilt, ~300 MB)
 make mlxserve-pull MLXS_REPO=ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit
-make mlxserve-start                                     # 127.0.0.1:11234, models load on demand
-make mlxserve-status                                    # PID, port, the models it can serve
+make mlxserve-start                                     # load the LaunchAgent (127.0.0.1:11234), models load on demand
+make mlxserve-status                                    # LaunchAgent or ad hoc, GPU ceiling, models, tailnet forward
 ```
 
 | Endpoint | Models (pulled on the M2 Pro) | Request |
@@ -393,23 +394,31 @@ make mlxserve-status                                    # PID, port, the models 
 
 What to know before relying on it:
 
-- **Bind address.** Its own default is `0.0.0.0` with no API key, and `--host` takes a single
-  address. `make mlxserve-start` binds `127.0.0.1`; tailnet peers reach it through a Tailscale Serve
-  TCP forward, `make mlxserve-tailnet` (`tailscale serve --bg --tcp=11234 tcp://127.0.0.1:11234`),
-  which Tailscale keeps across restarts and the LAN cannot use. See
+- **Bind address.** Its own default is `0.0.0.0`, and `--host` takes a single address. The service binds
+  `127.0.0.1`; tailnet peers reach it through a Tailscale Serve TCP forward, `make mlxserve-tailnet`
+  (`tailscale serve --bg --tcp=11234 tcp://127.0.0.1:11234`), which Tailscale keeps across restarts and the LAN
+  cannot use. See
   [Who can reach the servers](#who-can-reach-the-servers-m2-pro).
 - **Its own model store.** `~/.mlx-serve/models/<org>/<repo>`, not `models/`, so omlx never
   tries to classify image or video packs. `mlx-serve list` shows what is on disk.
 - **Memory is shared with omlx.** Both draw on the same 27 GB GPU wired limit. omlx is capped
-  at 10 GB (`memory_guard_custom_ceiling_gb` in `~/.omlx/settings.json`, since 2026-12-06) and
-  mlx-serve plans within `MLXS_GPU_CEILING_GIB` (17) with one resident model
-  (`--max-resident-models 1`, `--idle-evict-secs 900`). 17 is set by Qwen-Image-2.1 (15.8 GB
-  resident); at 15 it is refused with `needs ~15.76 GB, more than --max-resident-mem`. Keep the
-  two ceilings summing to ≤ 27 GB.
+  at 8 GB (`memory_guard_custom_ceiling_gb` in `~/.omlx/settings.json`, since 2026-12-09; 10 GB before) and
+  mlx-serve plans within 19 GiB (`--gpu-ceiling-gib`) with one resident model
+  (`--max-resident-models 1`, `--idle-evict-secs 900`). 19 is set by Qwen-Image-2.1 (15.8 GB
+  resident): at 17 its preflight refuses it (`needs ~18.8 GB free (15.8 GB for the model plus headroom for
+  warmup buffers)`), at 15 the registry does. Keep the two ceilings summing to ≤ 27 GB, and change the
+  service's value in the homelab playbook (`mlxs_gpu_ceiling_gib`) — `MLXS_GPU_CEILING_GIB` only sets the ad-hoc copy.
 - **Its video endpoint does not fit.** mlx-serve's LTX-2.5 needs ~25.6 GB resident and ~29.7 GB free, which this
   32 GB machine cannot provide even with omlx stopped. Video runs through ltx-2-mlx instead ([below](#ltx-2-mlx-video-cli)).
-- **Not a service.** `make mlxserve-start` runs it under `nohup` with `mlx-serve.pid` /
-  `mlx-serve.log` at the repo root; it does not come back after a reboot.
+- **A LaunchAgent, managed from the homelab repo** (since 2026-12-07). `com.meirongdev.mlx-serve` (`KeepAlive`)
+  is written by `cd macbook/ansible && just mlx-serve`, which also puts the API key from Vault in
+  `~/.mlx-serve/api-key` (0600; the gateway's `m2/*` aliases use the same key). Every request needs
+  `Authorization: Bearer <key>`, loopback included. `make mlxserve-start` / `mlxserve-stop` load and unload that
+  LaunchAgent (a plain `kill` is undone by `KeepAlive`); unloaded, it comes back at the next login. Its log is
+  `~/.local/var/log/mlx-serve.log` (`make mlxserve-logs`). After `brew upgrade ddalcu/mlx-serve/mlx-serve`, re-run
+  `just mlx-serve`: it restarts the service when the running binary is not the installed one. Without the plist,
+  the make targets run an ad-hoc copy under `nohup` (`mlx-serve.pid` / `mlx-serve.log` at the repo root), with the
+  same key and `--api-key-strict`.
 - **It could serve the speech models too, but not the callers.** mlx-serve also runs Qwen3-TTS, Ming-3.0-tts,
   Qwen3-ASR and Qwen3-Embedding, but `/v1/audio/transcriptions` takes WAV only and `/v1/audio/speech` answers WAV
   only (Qwen3-TTS ignores `response_format: "mp3"`, Ming rejects it). The homelab sends mp3 to ASR and asks TTS for
@@ -435,7 +444,7 @@ make ltx-generate PROMPT="..."     # --dfr, 768x512, 49 frames, --low-ram -> art
   scopes gets a 403 even after accepting. An `HF_TOKEN` in the environment overrides `hf auth login`, so a stale
   one gives a 401 however fresh the login is.
 - **Weights in `models-ltx/`, not `models/`.** omlx scans `models/` and would try to classify the pack.
-- **Memory.** A run peaks at ~15 GB of Metal memory, outside both servers' budgets: it fits beside omlx's 10 GB cap,
+- **Memory.** A run peaks at ~15 GB of Metal memory, outside both servers' budgets: it fits beside omlx's 8 GB cap,
   not beside a model mlx-serve holds resident (Qwen-Image-2.1 is 15.8 GB). Start it once mlx-serve has evicted
   (900 s idle) or after `make mlxserve-stop`.
 - **Length.** One generation tops out near 6 s on 32 GB (`-f` up to ~145 frames at 24 fps); `extend` re-decodes

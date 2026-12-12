@@ -17,7 +17,7 @@ loopback included: the tailnet reaches this box through a Tailscale Serve TCP
 forward, and connections forwarded that way look local to the process.
 
 One generation at a time. A run peaks near 15 GB of Metal memory, which fits
-beside omlx's 10 GB cap but *not* beside a model mlx-serve holds resident
+beside omlx's 8 GB cap but *not* beside a model mlx-serve holds resident
 (Qwen-Image-2.1 is 15.8 GB; together they pass the 27 GB wired limit). So a job
 waits for mlx-serve to go idle and then refuses instead of over-committing:
 taking the memory would swap the whole box, not just slow this job down. Extra

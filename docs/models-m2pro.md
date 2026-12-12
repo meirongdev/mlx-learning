@@ -44,9 +44,9 @@ The M2 Pro holds **no chat model** since 2026-12-06 (generation-only — see
 ## Small models — embeddings, rerank, ASR, TTS
 
 **The constraint that applies to all of them:** on the M2 Pro omlx shares the 27 GB GPU
-wired limit with the generation servers, so it is capped at **10 GB**
-(`memory_guard_tier: custom`, `memory_guard_custom_ceiling_gb: 10.0` in `settings.json`,
-since 2026-12-06; mlx-serve gets the other 17) and the rest is left for one image or music model at a time. **Every small model on the M2 Pro carries `ttl_seconds: 900`** — in `~/.omlx/model_settings.json`, **not** in `settings.json` (an earlier note claiming the TTLs were not in force had checked the wrong file; corrected 2026-08-25). Add one whenever you add a small model, and treat "which model" as also meaning "how often will it be paged back in".
+wired limit with the generation servers, so it is capped at **8 GB**
+(`memory_guard_tier: custom`, `memory_guard_custom_ceiling_gb: 8.0` in `settings.json`,
+since 2026-12-09 — 10 GB from 2026-12-06; mlx-serve gets the other 19) and the rest is left for one image or music model at a time. **Every small model on the M2 Pro carries `ttl_seconds: 900`** — in `~/.omlx/model_settings.json`, **not** in `settings.json` (an earlier note claiming the TTLs were not in force had checked the wrong file; corrected 2026-08-25). Add one whenever you add a small model, and treat "which model" as also meaning "how often will it be paged back in".
 Scores are the vendors' own unless marked *measured here*.
 
 ### Embedding — `/v1/embeddings`
@@ -71,8 +71,8 @@ bigger vectors. VL-2B is for image/document retrieval only — if it comes back,
 
 **No reranker on the M2 Pro** (the last two were removed 2026-12-07). Behind the 4B embedding, all four tested
 rerankers lowered Chinese DuRetrieval nDCG@10 (97.0 → 91.4–96.0), and on English none was measurably better than the
-query instruction alone; the best, Qwen3-Reranker-4B, costs ~9.5 s per 20-passage query on the M2 Pro and does not fit
-omlx's 10 GB cap comfortably. [Eval](./benchmarks/m2pro-generation-stack-20261206.md#6-search-omlx-v1embeddings--v1rerank)
+query instruction alone; the best, Qwen3-Reranker-4B, costs ~9.5 s per 20-passage query on the M2 Pro and did not fit
+omlx's cap comfortably even at 10 GB (it is 8 GB since 2026-12-09). [Eval](./benchmarks/m2pro-generation-stack-20261206.md#6-search-omlx-v1embeddings--v1rerank)
 
 If one is ever needed: omlx 0.8.5 builds Qwen3-Reranker's own `<Instruct>/<Query>/<Document>` prompt, scores the
 yes/no logits, and takes an `instruction` field (default: the web-search instruction above). Re-test on *your* corpus
@@ -124,7 +124,7 @@ Served by **mlx-serve** on `:11234` ([serving.md](./serving.md#mlx-serve-image-v
 
 | Model (mlx-serve id) | Endpoint | Disk / resident | Use it for |
 |---|---|---|---|
-| `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit` | `/v1/images/generations` | 9.8 GB / 15.8 GB | **Default image model.** 8 steps baked into the checkpoint, ~2 min per 1024² image. The only model here that renders Chinese (and English) text correctly. Needs mlx-serve's 17 GB budget |
+| `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit` | `/v1/images/generations` | 9.8 GB / 15.8 GB | **Default image model.** 8 steps baked into the checkpoint, ~2 min per 1024² image. The only model here that renders Chinese (and English) text correctly. Needs mlx-serve's 19 GB budget (at 17 the preflight refuses it: it wants ~18.8 GB free) |
 | `ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-8bit` | `/v1/audio/music-generations` | 6.6 GB / 6.6 GB | Music with or without lyrics (Chinese works), 60 s in ~18 s |
 
 Removed 2026-12-07: the **Qwen-Image-2.1 base** (`mlx-community/Qwen-Image-2.1-MLX-4bit`, 9.8 GB; 40 steps ≈ 9.6 min

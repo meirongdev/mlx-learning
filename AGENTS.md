@@ -43,7 +43,7 @@ Five server stacks are wired up, and two of them want the same port:
 |-------|-------|------|------|
 | omlx | `make omlx-start` | `:8000` | **Default.** Chat, VLM, embeddings, rerank, audio |
 | vllm-mlx | `make vllm-start` | `:8000` | Alternative engine — **collides with omlx, stop one before starting the other** |
-| mlx-serve | `make mlxserve-start` | `:11234` | Image + music generation (M2 Pro). **Shares the 27 GB GPU limit with omlx**: omlx capped at 10 GB, mlx-serve at 17 |
+| mlx-serve | `make mlxserve-start` | `:11234` | Image + music generation (M2 Pro). A LaunchAgent the homelab repo manages (`just mlx-serve`); **API key required, loopback included**. **Shares the 27 GB GPU limit with omlx**: omlx capped at 8 GB, mlx-serve at 19 |
 | stable-diffusion.cpp | `make sd-start` | `:7860` | Text-to-image (FLUX.2 Klein 4B) — 1.9× slower than mlx-serve; removed from the M2 Pro 2026-12-07 (`make sd-install sd-model-download` restores it) |
 | mlx_lm.server | `make server-start` | `:5001` | Legacy, single-model, testing only |
 

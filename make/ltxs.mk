@@ -9,7 +9,7 @@
 # (`cd macbook/ansible && just ltx-serve`). The targets below are for ad-hoc runs and testing;
 # they refuse to start when the port is already held, so they never fight it.
 #
-# Memory: one job at a time, ~15 GB peak Metal — outside omlx's 10 GB and mlx-serve's 17 GB.
+# Memory: one job at a time, ~15 GB peak Metal — outside omlx's 8 GB and mlx-serve's 19 GB.
 # The service waits for mlx-serve's idle eviction before a run and refuses rather than
 # over-committing. Measured: 49 frames ~216 s, 137 frames ~618 s (docs/benchmarks/).
 #
