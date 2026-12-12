@@ -61,8 +61,8 @@ omlx names its temp file after the upload and the decoder goes by the extension.
 
 ### `/v1/audio/speech` has no `default` voice
 
-Valid values for Qwen3-TTS: `serena, vivian, uncle_fu, ryan, aiden, ono_anna, sohee, eric, dylan`; Ming-3.0-tts has
-its own 36 (`GET /v1/audio/voices`). Passing `"default"` returns 500.
+Valid values for Qwen3-TTS: `serena, vivian, uncle_fu, ryan, aiden, ono_anna, sohee, eric, dylan`; Ming-3.0-tts (off the M2 Pro
+since 2026-12-12) has its own 36 (`GET /v1/audio/voices`). Passing `"default"` returns 500.
 
 ### Helper models must be hidden
 

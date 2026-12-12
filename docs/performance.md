@@ -423,9 +423,10 @@ Diffusion is compute-bound, so these are the numbers the M2 Pro's missing neural
 | Image 1024², 4 steps | FLUX.2-klein-4B (**mlx-serve**; removed from the M2 Pro 2026-12-09) | **40.5 s** — 1.9× faster than sd.cpp | 4.3 GB |
 | | FLUX.2-klein-4B (sd.cpp, Q4_0) | 76.3 s (61.4 sampling + 14.0 VAE) | ~6.1 GB |
 | Image 1024², 8 steps | **Qwen-Image-2.1-Turbo** 4-bit (mlx-serve) | **118.8 s**; the only model here that renders Chinese text correctly | 15.8 GB |
+| Image 1024² (drawn on a 2048² canvas), 6 steps | MiniMax-H3-Image 4-bit (mlx-serve; not kept, Qwen-Image stays) — measured 2026-12-12 against Qwen-Image's re-measured 119.1 s ([report](./benchmarks/m2pro-image-qwen-vs-minimax-20261212.md)) | **247.3 s**; a 2048² image costs the same (248.8 s). More literal Chinese text and more photographic detail | 15.3 GB MLX peak |
 | Image 1024², 40 steps | Qwen-Image-2.1 base 4-bit (mlx-serve) | ~576 s projected (14.3 s/step) | 15.8 GB |
 | Music, 60 s | ACE-Step 1.5 XL-Turbo 8-bit (mlx-serve) | **17.6 s** (3.4× real time) | 6.6 GB |
-| TTS, 760 chars | Ming-3.0-tts 0.5B 8-bit (omlx) | 3.6× real time | 1.4 GB |
+| TTS, 760 chars | Ming-3.0-tts 0.5B 8-bit (omlx; removed from the M2 Pro 2026-12-12) | 3.6× real time | 1.4 GB |
 | | Qwen3-TTS 1.7B CustomVoice 8-bit (omlx) | 1.7–1.9× real time (2.4–2.6× on 188 chars) | 3.0 GB |
 | ASR, 481 s mp3 | Qwen3-ASR 1.7B 8-bit (omlx) | **32.5 s** (14.8× real time), 0.6% error | 2.4 GB |
 | | FireRedASR2-AED (omlx) | 155.3 s, 0.5% error, no punctuation | 4.3 GB |
@@ -443,7 +444,8 @@ Diffusion is compute-bound, so these are the numbers the M2 Pro's missing neural
 | | Qwen3-Reranker-4B 4-bit (omlx) | 9.4–10.3 s per query; **evicted 4× under the 10 GB cap** | 2.1 GB + activations |
 
 Removed from the M2 Pro on 2026-12-07, after these runs: the sd.cpp files, the Qwen-Image-2.1 base, FireRedASR2, the 8B
-embedding and every reranker. The rows stay as measurements.
+embedding and every reranker. Removed on 2026-12-12: Ming-3.0-tts. The box now keeps one model per type. The rows stay
+as measurements.
 
 **Image → SVG runs as a CLI at ~5.3 GB peak:** measured 2026-12-12, M2 Pro, mlx-vlm 0.8.1 / mlx 0.32.5, AC power
 ([`m2pro-unlimited-svg-20261212.md`](./benchmarks/m2pro-unlimited-svg-20261212.md)). Unlimited-SVG is a 3.3B-total /
