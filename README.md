@@ -176,6 +176,7 @@ make/
   sd.mk              stable-diffusion.cpp lifecycle
   mlxserve.mk        mlx-serve lifecycle + model pulls (image / music)
   ltx.mk             ltx-2-mlx install, LTX-2.5 weights, text/image-to-video
+  mineru.mk          MinerU 3.4.5 install, weights, mineru-api lifecycle (PDF -> Markdown, M5 Max)
   legacy.mk          mlx_lm.server lifecycle + `verify`
 docs/                models.md (+ models-m2pro / m5 / m5max.md), performance.md, serving.md, benchmarks/
 scripts/

@@ -39,6 +39,7 @@ include make/sd.mk       # stable-diffusion.cpp server (text-to-image)
 include make/mlxserve.mk # mlx-serve (image / video / music generation)
 include make/ltx.mk      # ltx-2-mlx (LTX-2.5 text/image-to-video CLI)
 include make/ltxs.mk     # ltx-serve (the CLI behind an HTTP API: OpenAI /v1/videos, M2 Pro)
+include make/mineru.mk   # MinerU mineru-api (PDF -> Markdown for OpenMAIC, M5 Max)
 include make/legacy.mk   # mlx_lm.server (legacy, testing only)
 
 .PHONY: help quickstart install server-install test lint format typecheck clean
@@ -58,6 +59,7 @@ help: ## Show this help
 		'VLLM_PORT'     '$(VLLM_PORT)' \
 		'SD_PORT'       '$(SD_PORT)' \
 		'MLXS_PORT'     '$(MLXS_PORT)' \
+		'MINERU_PORT'   '$(MINERU_PORT)' \
 		'PORT (legacy)' '$(PORT)'
 	@printf '\n\033[1mExamples\033[0m\n'
 	@printf '  %s\n' \
