@@ -184,6 +184,7 @@ scripts/
   omlx.sh            brew-aware omlx lifecycle — all the real logic lives here
   detect_machine.sh  chip / RAM / bandwidth detection
   verify_model.py    smoke-test a server + inspect a local config.json
+  launchd/           LaunchAgent plist templates (mineru-api), rendered by `make mineru-agent-install`
 src/mlx_learning/    the `mlx-bench` CLI (benchmark_cli.py) and the Prometheus
                      textfile collector (omlx_textfile_collector.py)
 models/ models-sd/ bin/   downloaded weights and binaries (gitignored)

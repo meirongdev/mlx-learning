@@ -506,7 +506,8 @@ version). `mineru-api` is the server that endpoint belongs to.
 ```bash
 make mineru-install          # vendor/mineru/.venv, mineru[core,mlx]==3.4.5 + six (Python 3.13)
 make mineru-model-download   # pipeline + VLM weights into the HF cache, writes vendor/mineru/mineru.json
-make mineru-start            # 127.0.0.1:11236
+make mineru-agent-install    # the service: LaunchAgent, starts at login, restarts on a crash
+make mineru-start            # ad-hoc instead, 127.0.0.1:11236 (refuses while the agent holds the port)
 make mineru-tailnet          # tailscale serve --tcp=11236 — only after deciding on the no-auth point below
 make mineru-parse FILE=x.pdf # ad-hoc parse through the running API -> artifacts/mineru/
 ```
@@ -534,8 +535,16 @@ curl -F "files=@doc.pdf;type=application/pdf" --form-string backend=hybrid-engin
   `~/.cache/huggingface/hub/`. `MINERU_TOOLS_CONFIG_JSON` points at `vendor/mineru/mineru.json`, so `~/mineru.json`
   is never read or written.
 - **Task output** under `vendor/mineru/output/` is purged after `MINERU_RETENTION` (3600 s).
-- **Not a LaunchAgent.** The make targets are ad-hoc and die with the login session or a reboot. A permanent
-  service belongs in the homelab repo's ansible, as for ltx-serve.
+- **It runs as a LaunchAgent, `com.meirongdev.mineru-api`** (2026-12-13): `make mineru-agent-install` renders
+  `scripts/launchd/com.meirongdev.mineru-api.plist.in` into `~/Library/LaunchAgents/` and loads it. `RunAtLoad` +
+  `KeepAlive` (SIGKILL → back in ~3 s), log in `~/.local/var/log/mineru-api.log` (stdout and stderr in one file).
+  A LaunchAgent starts at **login, not at power-on**: this Mac auto-logs-in (`autoLoginUser`), which is what makes it
+  come up after a reboot — turn auto-login off and nothing starts until someone logs in. The reboot path itself has not
+  been exercised, only load, restart and kill. The agent passes `HF_HUB_OFFLINE=1` + `MINERU_MODEL_SOURCE=local` so a
+  boot before the network is up cannot stall on Hugging Face, and no `HF_TOKEN`. `mineru-start` / `mineru-stop` are
+  the ad-hoc path and refuse while the agent holds `:11236`; `make mineru-agent-restart` / `mineru-agent-uninstall`
+  manage the agent. The other agents on this Mac are ansible-managed from the homelab repo; this one is not yet, and
+  the plist says so.
 - **Smoke test, not a benchmark** (M5 Max, MinerU 3.4.5, one synthetic page with a heading, mixed Chinese/English
   text and a table): the first request took 12.4 s (not broken down — presumably lazy model initialisation), later ones 1.2–1.4 s; the process holds
   about 3.4 GB resident. Heading, both languages and the table came out right. No real-document accuracy or throughput
@@ -557,8 +566,8 @@ make verify               # smoke-test + inspect the local config.json
 omlx under Homebrew logs to `$(brew --prefix)/var/log/omlx.log` and
 `~/.omlx/logs/`; the repo-root `omlx-server.pid`/`.log` pair is used only by the
 source-install fallback. The other servers do use repo-root PID + log
-files: `vllm-server.*`, `sd-server.*`, `mlx-serve.*`, `mlx-server.*`; MinerU keeps its pair in
-`vendor/mineru/mineru-api.{pid,log}`. All are gitignored.
+files: `vllm-server.*`, `sd-server.*`, `mlx-serve.*`, `mlx-server.*`; MinerU's ad-hoc pair is
+`vendor/mineru/mineru-api.{pid,log}` (gitignored); its LaunchAgent logs to `~/.local/var/log/mineru-api.log`.
 
 ## Metrics (Prometheus)
 

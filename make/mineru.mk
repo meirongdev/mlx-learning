@@ -15,11 +15,17 @@
 # Serve TCP forward (`make mineru-tailnet`), which the LAN cannot use. Anyone on the tailnet who can
 # reach the forward can upload files and burn the GPU, so turn the forward on deliberately.
 #
+# Service: `make mineru-agent-install` loads a LaunchAgent (com.meirongdev.mineru-api, rendered from
+# scripts/launchd/) that starts at login and restarts on a crash; this Mac auto-logs-in, so that is boot.
+# mineru-start/-stop below are the ad-hoc path and refuse to run while the agent holds the port.
+# Agent log: ~/.local/var/log/mineru-api.log.
+#
 # State: everything lives under vendor/mineru/ (gitignored): the venv, mineru.json (model paths, via
 # MINERU_TOOLS_CONFIG_JSON, so ~/mineru.json is never touched), output/ (task results, auto-purged
 # after MINERU_RETENTION seconds) and the pid/log files.
 
-.PHONY: mineru-install mineru-model-download mineru-start mineru-stop mineru-restart mineru-status mineru-tailnet mineru-tailnet-off mineru-parse
+.PHONY: mineru-install mineru-model-download mineru-start mineru-stop mineru-restart mineru-status mineru-tailnet mineru-tailnet-off mineru-parse \
+	mineru-agent-install mineru-agent-uninstall mineru-agent-restart
 
 MINERU_VERSION   ?= 3.4.5
 MINERU_EXTRAS    ?= core,mlx
@@ -35,6 +41,12 @@ MINERU_LOG       ?= $(MINERU_DIR)/mineru-api.log
 MINERU_RETENTION ?= 3600
 # Preload the VLM at startup so the first request from the homelab does not pay the model load.
 MINERU_START_ARGS ?= --enable-vlm-preload true
+
+MINERU_AGENT_LABEL    ?= com.meirongdev.mineru-api
+MINERU_AGENT_PLIST    ?= $(HOME)/Library/LaunchAgents/$(MINERU_AGENT_LABEL).plist
+MINERU_AGENT_TEMPLATE ?= scripts/launchd/$(MINERU_AGENT_LABEL).plist.in
+MINERU_AGENT_LOG      ?= $(HOME)/.local/var/log/mineru-api.log
+MINERU_AGENT_TARGET    = gui/$(shell id -u)/$(MINERU_AGENT_LABEL)
 
 # Env every mineru entry point needs to find the weights and write under vendor/mineru/.
 MINERU_ENV = MINERU_TOOLS_CONFIG_JSON="$(MINERU_CONFIG)" MINERU_API_OUTPUT_ROOT="$(MINERU_OUTPUT)" \
@@ -69,8 +81,8 @@ mineru-start: ## Start mineru-api on 127.0.0.1:MINERU_PORT (hybrid-engine; no au
 			sleep 1; \
 		done; echo "mineru-api PID $$pid not healthy after 120 s — see $(MINERU_LOG)"; exit 1
 
-mineru-stop: ## Stop mineru-api
-	@if [ ! -f "$(MINERU_PID)" ]; then echo "No mineru-api PID file"; exit 0; fi
+mineru-stop: ## Stop the ad-hoc mineru-api (the LaunchAgent one: make mineru-agent-uninstall)
+	@if [ ! -f "$(MINERU_PID)" ]; then echo "No ad-hoc mineru-api PID file (a loaded LaunchAgent is stopped by make mineru-agent-uninstall)"; exit 0; fi
 	@pid=$$(cat "$(MINERU_PID)"); \
 	if kill -0 "$$pid" 2>/dev/null; then \
 		kill "$$pid"; \
@@ -86,6 +98,9 @@ mineru-status: ## Show mineru-api health, the port owner and the tailnet forward
 	@curl -fsS -m 3 "http://127.0.0.1:$(MINERU_PORT)/health" 2>/dev/null || echo "  (not answering on $(MINERU_PORT))"
 	@echo
 	@lsof -nP -iTCP:$(MINERU_PORT) -sTCP:LISTEN 2>/dev/null || echo "  nothing listening on $(MINERU_PORT)"
+	@if launchctl print $(MINERU_AGENT_TARGET) >/dev/null 2>&1; then \
+		echo "LaunchAgent: loaded —$$(launchctl print $(MINERU_AGENT_TARGET) | grep -E '^[[:space:]]+(state|pid) =' | head -2 | tr -s '[:space:]' ' ')"; \
+	else echo "LaunchAgent: not installed (make mineru-agent-install)"; fi
 	@if tailscale serve status 2>/dev/null | grep -q ":$(MINERU_PORT) "; then \
 		echo "Tailnet: forwarded by tailscale serve (LAN: no)"; else echo "Tailnet: not exposed (make mineru-tailnet)"; fi
 
@@ -100,3 +115,32 @@ mineru-parse: ## Parse FILE=<pdf|image|docx|pptx|xlsx> through the running API -
 	@test -n "$(FILE)" || { echo "Usage: make mineru-parse FILE=path/to/doc.pdf"; exit 1; }
 	@mkdir -p artifacts/mineru
 	$(MINERU_ENV) $(MINERU_BIN)/mineru -p "$(FILE)" -o artifacts/mineru --api-url http://127.0.0.1:$(MINERU_PORT)
+
+mineru-agent-install: ## Install + load the LaunchAgent: starts at login, restarts on a crash (stop any ad-hoc instance first)
+	@test -x "$(MINERU_BIN)/mineru-api" || { echo "MinerU not installed. Run: make mineru-install"; exit 1; }
+	@test -s "$(MINERU_CONFIG)" || { echo "No $(MINERU_CONFIG): run make mineru-model-download"; exit 1; }
+	@# A reinstall unloads our own agent first, so its own port does not count as "in use".
+	@launchctl bootout $(MINERU_AGENT_TARGET) 2>/dev/null; true
+	@if lsof -nP -iTCP:$(MINERU_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
+		echo "Port $(MINERU_PORT) is held by another process (an ad-hoc instance? make mineru-stop):"; \
+		lsof -nP -iTCP:$(MINERU_PORT) -sTCP:LISTEN; exit 1; fi
+	@mkdir -p "$(dir $(MINERU_AGENT_PLIST))" "$(dir $(MINERU_AGENT_LOG))" "$(MINERU_OUTPUT)"
+	@sed -e 's|@REPO@|$(CURDIR)|g' -e 's|@HOME@|$(HOME)|g' -e 's|@PORT@|$(MINERU_PORT)|g' "$(MINERU_AGENT_TEMPLATE)" > "$(MINERU_AGENT_PLIST)"
+	@plutil -lint "$(MINERU_AGENT_PLIST)"
+	@launchctl bootstrap gui/$$(id -u) "$(MINERU_AGENT_PLIST)"
+	@for i in $$(seq 1 120); do \
+		curl -fsS -m 2 "http://127.0.0.1:$(MINERU_PORT)/health" >/dev/null 2>&1 && { echo "LaunchAgent $(MINERU_AGENT_LABEL) is serving on 127.0.0.1:$(MINERU_PORT) — log: $(MINERU_AGENT_LOG)"; exit 0; }; \
+		sleep 1; \
+	done; echo "Loaded, but /health did not answer within 120 s — see $(MINERU_AGENT_LOG)"; exit 1
+
+mineru-agent-uninstall: ## Unload the LaunchAgent and delete its plist
+	@launchctl bootout $(MINERU_AGENT_TARGET) 2>/dev/null; true
+	@rm -f "$(MINERU_AGENT_PLIST)"
+	@echo "LaunchAgent $(MINERU_AGENT_LABEL) unloaded and $(MINERU_AGENT_PLIST) removed"
+
+mineru-agent-restart: ## Restart the LaunchAgent's mineru-api (launchctl kickstart -k)
+	@launchctl kickstart -k $(MINERU_AGENT_TARGET)
+	@for i in $$(seq 1 120); do \
+		curl -fsS -m 2 "http://127.0.0.1:$(MINERU_PORT)/health" >/dev/null 2>&1 && { echo "mineru-api restarted and healthy"; exit 0; }; \
+		sleep 1; \
+	done; echo "/health did not answer within 120 s — see $(MINERU_AGENT_LOG)"; exit 1
