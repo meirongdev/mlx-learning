@@ -8,9 +8,10 @@ The M2 Pro holds **no chat model** since 2026-12-06 (generation-only — see
 [AGENTS.md](../AGENTS.md#the-machines)); its image and music models are not under
 `models/` either, see [Generation models](#generation-models).
 
-**One model per type (the user's rule, 2026-12-12):** one embedding, one ASR, one TTS, one image, one music, one video
-and one image → SVG model. A better model **replaces** the incumbent; it never sits beside it. Run the A/B, then
-delete the loser.
+**One model per type (the user's rule, 2026-12-12):** one embedding, one ASR, one image, one music, one video and one
+image → SVG model. A better model **replaces** the incumbent; it never sits beside it. Run the A/B, then delete the
+loser. **The one exception is TTS, which keeps two** — Qwen3-TTS and Ming-3.0-tts, by the user's call the same day
+(Ming was removed that morning and reinstated hours later).
 
 ## On disk (omlx, `models/`)
 
@@ -19,8 +20,9 @@ delete the loser.
 | `mlx-community__Qwen3-Embedding-4B-4bit-DWQ` | DWQ-4bit | ~2.1 GB | — | **Embedding** (2560-dim), the text default. Send queries with the `Instruct: …\nQuery: …` prefix (+3.6 nDCG@10 on English, *measured here*). [Eval](./benchmarks/m2pro-generation-stack-20261206.md#6-search-omlx-v1embeddings--v1rerank) |
 | `mlx-community__Qwen3-ASR-1.7B-8bit` | 8bit | ~1.9 GB | — | **ASR** (`/v1/audio/transcriptions`); better multilingual/Chinese than `parakeet-tdt-0.6b-v3` |
 | `mlx-community__Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit` | 8bit | ~2.9 GB | — | **TTS** (`/v1/audio/speech`) — see the [voice list](./models.md#v1audiospeech-has-no-default-voice) |
+| `mlx-community__Ming-3.0-tts-0.5B-8bit` | 8bit | ~1.5 GB | — | **Second TTS**, kept as the exception to one-per-type: 36 Chinese-named voices, ~3.5× real time. Rev `d0d1da6f`; reinstated 2026-12-12 with `ttl_seconds: 900` |
 
-**Removed from the M2 Pro 2026-12-07 — unused, not rejected; re-download if a need appears:** `Qwen3-VL-Embedding-2B-8bit` and `Qwen3-VL-Reranker-2B-8bit` (image/document retrieval, never tested here), `FireRedASR2-AED-mlx` (dialect ASR, see below), the Qwen-Image-2.1 base and the stable-diffusion.cpp files (see [Generation models](#generation-models)). **Removed 2026-12-12 under the one-per-type rule:** `mlx-community/Ming-3.0-tts-0.5B-8bit` (rev `d0d1da6f`, 1.5 GB; its `ttl_seconds` entry went too — backup `~/.omlx/model_settings.json.bak-20261212`). Qwen3-TTS stayed because every caller is configured with its voice names. `make model-download MODEL_REPO=mlx-community/Ming-3.0-tts-0.5B-8bit` restores Ming, and it then needs a `ttl_seconds: 900` entry plus `make omlx-restart`. The M2 Pro has **no `/v1/rerank` model** at all.
+**Removed from the M2 Pro 2026-12-07 — unused, not rejected; re-download if a need appears:** `Qwen3-VL-Embedding-2B-8bit` and `Qwen3-VL-Reranker-2B-8bit` (image/document retrieval, never tested here), `FireRedASR2-AED-mlx` (dialect ASR, see below), the Qwen-Image-2.1 base and the stable-diffusion.cpp files (see [Generation models](#generation-models)). The M2 Pro has **no `/v1/rerank` model** at all.
 
 ### Tried and rejected — do not retry blind
 
@@ -98,15 +100,19 @@ candidate; not downloaded).
 
 ### TTS — `/v1/audio/speech`
 
-One: `Qwen3-TTS-CustomVoice`, with 9 voices, driven by `voice` alone (no `instructions`, no `ref_audio`). Every
-caller is configured for it.
+Two — the only type with more than one model on this box (the user's call, 2026-12-12).
 
-`Ming-3.0-tts-0.5B-8bit` was the second TTS from 2026-12-06 until it was removed on 2026-12-12 (one-per-type rule).
-It has 36 voices with Chinese names (`灵小安`, `灵朗`, …), and it was **1.4–2.1× faster**, flat across input length
-(3.6× real time at 188 and 760 characters on omlx 0.8.5), at the same ASR round-trip CER. Naturalness was never scored.
-If speed ever matters more than the existing callers, Ming is the candidate to *replace* Qwen3-TTS: listen first,
-then repoint every caller's voice names.
-[Report](./benchmarks/m2pro-generation-stack-20261206.md#1-tts-omlx-v1audiospeech)
+- `Qwen3-TTS-CustomVoice`, with 9 voices, driven by `voice` alone (no `instructions`, no `ref_audio`). Every
+  existing caller is configured for it.
+- `Ming-3.0-tts-0.5B-8bit`, with 36 voices with Chinese names (`灵小安`, `灵朗`, …). It is **1.4–2.1× faster**, flat
+  across input length (3.6× real time at 188 and 760 characters on omlx 0.8.5), at the same ASR round-trip CER.
+  Naturalness was never scored.
+  [Report](./benchmarks/m2pro-generation-stack-20261206.md#1-tts-omlx-v1audiospeech)
+
+Ming was installed 2026-12-06, removed on the morning of 2026-12-12 under the one-per-type rule and reinstated the
+same day at the same revision. The reinstall check (omlx 0.8.5) synthesised a 37-character Chinese sentence into 8.1 s
+of 44.1 kHz audio in 2.4 s warm (~3.4× real time). Qwen3-ASR transcribed it back exactly, except that it heard the
+English name "Ming" as 命.
 
 Qwen3-TTS **synthesis cost was superlinear in input length** on omlx 0.6.3rc2 (M2 Pro, Chinese) — milder on 0.8.5,
 which measured 2.4–2.6× real time at 188 characters and 1.7–1.9× at 760:
@@ -207,7 +213,7 @@ newer upload. Newer *models* do exist. Under the one-per-type rule, each one is 
 |---|---|---|
 | Qwen3-Embedding-4B DWQ | `google/embeddinggemma-2` (2026-10; mlx-community 8-bit, 1.2 GB, 768-dim, text + image + audio + video) | **Keep the incumbent.** Its multilingual MTEB v2 is 61.4, against 69.45 for Qwen3-Embedding-4B (both vendor numbers). It is only worth it if multimodal search is ever needed. Qwen has released no newer embedding model |
 | Qwen3-ASR-1.7B | — | **Keep.** Qwen has released no successor (`Qwen3-ASR-1.7B-hf`, 2026-06, is by its name a transformers-format repackaging of the same model). The newer MLX ASR uploads (`nemotron-labs-unified-asr-0.6b`, `Ming-3.0-asr-tiny`, `VibeVoice-ASR-Streaming-7B`) are untested here; none claims better Chinese |
-| Qwen3-TTS-CustomVoice | — | **Keep.** No newer Qwen TTS. Ming-3.0-tts (above) is the known faster alternative |
+| Qwen3-TTS-CustomVoice + Ming-3.0-tts | — | **Keep both** (TTS is the one-per-type exception). No newer Qwen TTS; Ming's repo is at its newest revision |
 | Qwen-Image-2.1-Turbo 4-bit (mlx-serve) | `ddalcu/MiniMax-H3-Image-MLX-Serve-4bit` (2026-11-19; 33B DiT, 6 steps, no CFG, text-to-image + editing with up to 16 references) | **A/B run 2026-12-12, Qwen-Image kept.** MiniMax won on quality and fit in memory (15.3 GB peak), but it was 2.1× slower at 1024² (247 s vs 119 s) and 3.5× the disk; deleted. Qwen-Image-2.1 is still Qwen's newest. [Report](./benchmarks/m2pro-image-qwen-vs-minimax-20261212.md) |
 | ACE-Step 1.5 XL-Turbo (mlx-serve) | — | **Keep.** Still the newest ACE-Step. `ddalcu/HeartMuLa-3B-MLX-Serve-8bit` (2026-11-27) is a new music model, untested |
 | LTX-2.5 q8 (ltx-2-mlx) | — | **Keep.** Still Lightricks' newest base model; newer uploads are LoRAs. FastMetal remains the untested speed alternative ([Video](#video--ltx-2-mlx-cli-not-a-server)) |
