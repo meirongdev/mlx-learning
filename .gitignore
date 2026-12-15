@@ -88,7 +88,8 @@ sd-server.log
 mlx-serve.pid
 mlx-serve.log
 
-# ltx-2-mlx (make ltx-install / ltx-model-download)
+# ltx-2-mlx (make ltx-install / ltx-model-download) and MinerU (make mineru-install; vendor/mineru/
+# holds its venv, mineru.json, task output and pid/log)
 vendor/
 models-ltx/
 

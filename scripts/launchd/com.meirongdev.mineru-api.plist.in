@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rendered from scripts/launchd/com.meirongdev.mineru-api.plist.in by `make mineru-agent-install`
+     (@REPO@ / @HOME@ / @PORT@ are substituted). The other agents on this machine are managed by the homelab
+     repo's ansible; this one is managed from mlx-learning until it is moved there. Do not edit by hand. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.meirongdev.mineru-api</string>
+    <!-- The venv's console script, called by absolute path: a LaunchAgent gets a minimal PATH, so no uv, no
+         `source activate`. Loopback only: mineru-api has no authentication, and tailnet peers reach it
+         through `tailscale serve` (make mineru-tailnet), which persists in tailscaled across reboots.
+         --enable-vlm-preload loads the VLM at start so the first request from OpenMAIC does not. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>@REPO@/vendor/mineru/.venv/bin/mineru-api</string>
+        <string>--host</string>
+        <string>127.0.0.1</string>
+        <string>--port</string>
+        <string>@PORT@</string>
+        <string>--enable-vlm-preload</string>
+        <string>true</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>@REPO@/vendor/mineru</string>
+    <!-- MINERU_MODEL_SOURCE=local + HF_HUB_OFFLINE=1: the weights are already on disk (paths in mineru.json),
+         so a boot before the network is up must not stall on Hugging Face. No HF_TOKEN is passed. -->
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>MINERU_TOOLS_CONFIG_JSON</key>
+        <string>@REPO@/vendor/mineru/mineru.json</string>
+        <key>MINERU_API_OUTPUT_ROOT</key>
+        <string>@REPO@/vendor/mineru/output</string>
+        <key>MINERU_API_TASK_RETENTION_SECONDS</key>
+        <string>3600</string>
+        <key>MINERU_MODEL_SOURCE</key>
+        <string>local</string>
+        <key>HF_HUB_OFFLINE</key>
+        <string>1</string>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <!-- A long-running server, unlike the one-shot omlx-textfile-collector: KeepAlive is right here. If the
+         port is ever held by something else this crash-loops at ThrottleInterval — check the log. -->
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <!-- One file for both streams, unlike the other agents' .log/.err.log pair: uvicorn and loguru write
+         almost everything to stderr, so a split would put the real log in the file called "err". -->
+    <key>StandardOutPath</key>
+    <string>@HOME@/.local/var/log/mineru-api.log</string>
+    <key>StandardErrorPath</key>
+    <string>@HOME@/.local/var/log/mineru-api.log</string>
+</dict>
+</plist>

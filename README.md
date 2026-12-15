@@ -176,6 +176,7 @@ make/
   sd.mk              stable-diffusion.cpp lifecycle
   mlxserve.mk        mlx-serve lifecycle + model pulls (image / music)
   ltx.mk             ltx-2-mlx install, LTX-2.5 weights, text/image-to-video
+  mineru.mk          MinerU 3.4.5 install, weights, mineru-api lifecycle (PDF -> Markdown, M5 Max)
   legacy.mk          mlx_lm.server lifecycle + `verify`
 docs/                models.md (+ models-m2pro / m5 / m5max.md), performance.md, serving.md, benchmarks/
 scripts/
@@ -183,6 +184,7 @@ scripts/
   omlx.sh            brew-aware omlx lifecycle — all the real logic lives here
   detect_machine.sh  chip / RAM / bandwidth detection
   verify_model.py    smoke-test a server + inspect a local config.json
+  launchd/           LaunchAgent plist templates (mineru-api), rendered by `make mineru-agent-install`
 src/mlx_learning/    the `mlx-bench` CLI (benchmark_cli.py) and the Prometheus
                      textfile collector (omlx_textfile_collector.py)
 models/ models-sd/ bin/   downloaded weights and binaries (gitignored)

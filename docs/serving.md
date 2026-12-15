@@ -11,6 +11,7 @@ Operational detail for the five server stacks. Speed comparisons are in
 | mlx-serve            | `make mlxserve-start` | `http://127.0.0.1:11234/v1`                 | Image and music generation (M2 Pro; LaunchAgent, key required) — [below](#mlx-serve-image-video-music) |
 | mlx_lm.server        | `make server-start` | `http://127.0.0.1:5001/v1`                    | Legacy, single-model, testing only |
 | ltx-serve            | `make ltxs-start`   | `http://127.0.0.1:11235/v1/videos`            | Text-to-video (LTX-2.5) over HTTP — the CLI behind an API, [below](#ltx-serve-video-over-http-11235) |
+| mineru-api           | `make mineru-start` | `http://127.0.0.1:11236/file_parse`           | PDF / Office → Markdown for OpenMAIC (M5 Max, no auth) — [below](#mineru-pdf--markdown-for-openmaic-11236) |
 
 omlx and vllm-mlx both bind `:8000` — stop one before starting the other.
 
@@ -495,6 +496,60 @@ make ltxs-status
 - **Outputs are kept 24 h and 20 files** under `artifacts/ltx/served/`, one `.log` per job beside the mp4
   (per-forward timings, the mode banner). Asking for a pruned one is a 410.
 
+## MinerU (PDF → Markdown for OpenMAIC, `:11236`)
+
+**MinerU 3.4.5** (pinned) on the **M5 Max**, installed 2026-12-13 for the homelab's OpenMAIC. OpenMAIC's
+self-hosted MinerU provider posts a multipart request to `<base-url>/file_parse` (per
+[OpenMAIC PR #191](https://github.com/THU-MAIC/OpenMAIC/pull/191) — not confirmed merged, check the deployed
+version). `mineru-api` is the server that endpoint belongs to.
+
+```bash
+make mineru-install          # vendor/mineru/.venv, mineru[core,mlx]==3.4.5 + six (Python 3.13)
+make mineru-model-download   # pipeline + VLM weights into the HF cache, writes vendor/mineru/mineru.json
+make mineru-agent-install    # the service: LaunchAgent, starts at login, restarts on a crash
+make mineru-start            # ad-hoc instead, 127.0.0.1:11236 (refuses while the agent holds the port)
+make mineru-tailnet          # tailscale serve --tcp=11236 — only after deciding on the no-auth point below
+make mineru-parse FILE=x.pdf # ad-hoc parse through the running API -> artifacts/mineru/
+```
+
+```bash
+curl -F "files=@doc.pdf;type=application/pdf" --form-string backend=hybrid-engine \
+     http://127.0.0.1:11236/file_parse      # -> {"results": {"doc": {"md_content": "..."}}, ...}
+```
+
+- **There is no authentication.** `mineru-api` has no key or token option, so anyone who can reach the port can
+  upload files and use the GPU. It binds loopback only; the tailnet forward is a deliberate, separate step
+  (`make mineru-tailnet`), and nothing here puts it on the LAN. Never bind `0.0.0.0`.
+- **`:8000` is omlx's.** `mineru-api` defaults to it; the targets pass `--port 11236` (next to mlx-serve `:11234`
+  and ltx-serve `:11235`).
+- **Concurrency is fixed at 1 on macOS** (`max_concurrent_requests: 1` in `/health`, the env override is ignored).
+  `/file_parse` is synchronous, so a second request waits behind the first and the caller's HTTP timeout has to cover
+  the queue. `POST /tasks` + `GET /tasks/<id>` + `GET /tasks/<id>/result` is the async shape.
+- **Backend is `hybrid-engine`** (pipeline models + the MinerU2.5 VLM); the log line `Using mlx-engine as the
+  inference engine for VLM` confirms the VLM runs on MLX. `--enable-vlm-preload true` loads it at startup so the
+  first request does not.
+- **`six` is a missing dependency of 3.4.5.** Without it every parse is a 409 whose message blames `torch`
+  (`hybrid-mlx-engine requires local pipeline dependencies`) — the real `ModuleNotFoundError: six` is only in the
+  server log. `make mineru-install` adds it.
+- **Weights:** `opendatalab/PDF-Extract-Kit-1.0` 2.5 GB and `opendatalab/MinerU2.5-Pro-2605-1.2B` 2.2 GB, in
+  `~/.cache/huggingface/hub/`. `MINERU_TOOLS_CONFIG_JSON` points at `vendor/mineru/mineru.json`, so `~/mineru.json`
+  is never read or written.
+- **Task output** under `vendor/mineru/output/` is purged after `MINERU_RETENTION` (3600 s).
+- **It runs as a LaunchAgent, `com.meirongdev.mineru-api`** (2026-12-13): `make mineru-agent-install` renders
+  `scripts/launchd/com.meirongdev.mineru-api.plist.in` into `~/Library/LaunchAgents/` and loads it. `RunAtLoad` +
+  `KeepAlive` (SIGKILL → back in ~3 s), log in `~/.local/var/log/mineru-api.log` (stdout and stderr in one file).
+  A LaunchAgent starts at **login, not at power-on**: this Mac auto-logs-in (`autoLoginUser`), which is what makes it
+  come up after a reboot — turn auto-login off and nothing starts until someone logs in. The reboot path itself has not
+  been exercised, only load, restart and kill. The agent passes `HF_HUB_OFFLINE=1` + `MINERU_MODEL_SOURCE=local` so a
+  boot before the network is up cannot stall on Hugging Face, and no `HF_TOKEN`. `mineru-start` / `mineru-stop` are
+  the ad-hoc path and refuse while the agent holds `:11236`; `make mineru-agent-restart` / `mineru-agent-uninstall`
+  manage the agent. The other agents on this Mac are ansible-managed from the homelab repo; this one is not yet, and
+  the plist says so.
+- **Smoke test, not a benchmark** (M5 Max, MinerU 3.4.5, one synthetic page with a heading, mixed Chinese/English
+  text and a table): the first request took 12.4 s (not broken down — presumably lazy model initialisation), later ones 1.2–1.4 s; the process holds
+  about 3.4 GB resident. Heading, both languages and the table came out right. No real-document accuracy or throughput
+  figures yet.
+
 ## mlx_lm.server (legacy)
 
 The original single-model server from mlx-lm, kept on `:5001` for testing a model
@@ -511,7 +566,8 @@ make verify               # smoke-test + inspect the local config.json
 omlx under Homebrew logs to `$(brew --prefix)/var/log/omlx.log` and
 `~/.omlx/logs/`; the repo-root `omlx-server.pid`/`.log` pair is used only by the
 source-install fallback. The other servers do use repo-root PID + log
-files: `vllm-server.*`, `sd-server.*`, `mlx-serve.*`, `mlx-server.*`. All are gitignored.
+files: `vllm-server.*`, `sd-server.*`, `mlx-serve.*`, `mlx-server.*`; MinerU's ad-hoc pair is
+`vendor/mineru/mineru-api.{pid,log}` (gitignored); its LaunchAgent logs to `~/.local/var/log/mineru-api.log`.
 
 ## Metrics (Prometheus)
 

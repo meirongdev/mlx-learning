@@ -70,6 +70,17 @@ effort gets `xhigh`. Read at startup: needs `make omlx-restart`. Rollback: delet
   270 (`xhigh`), 153 (`low`), with `high` and `xhigh` overlapping (203–272 vs 217–335) — no measurable
   difference, and nothing here says whether `xhigh` answers hard tasks better. No quality eval.
 
+### Document parsing — MinerU 3.4.5 (not served by omlx)
+
+Installed 2026-12-13 for the homelab's OpenMAIC; it is a separate service (`mineru-api`, `:11236`), so its
+weights are in the Hugging Face cache, not `~/.omlx/models/`. How to run it, and its traps (no auth, `six`,
+concurrency 1): [serving.md](./serving.md#mineru-pdf--markdown-for-openmaic-11236).
+
+| Weights | Size | Used by |
+|---|---|---|
+| `opendatalab/PDF-Extract-Kit-1.0` (rev `ed6b654c`) | 2.5 GB | pipeline half of the `hybrid-engine` backend (layout, OCR, formula, table) |
+| `opendatalab/MinerU2.5-Pro-2605-1.2B` (rev `08aaea84`) | 2.2 GB | VLM half, run on MLX (`mlx 0.31.1`, `mlx-vlm 0.3.9`) |
+
 ### Tried and rejected — do not retry blind
 
 | Candidate | Why not |
